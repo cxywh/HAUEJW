@@ -1,0 +1,25 @@
+[Unit]
+Description=HAUEJW feedback API
+After=network.target
+
+[Service]
+Type=simple
+User=hauejw
+Group=hauejw
+WorkingDirectory=/srv/hauejw/server
+Environment=HAUEJW_DB=/var/lib/hauejw/feedback.db
+# 可选：新反馈推送到 Telegram
+# Environment=HAUEJW_TG_TOKEN=
+# Environment=HAUEJW_TG_CHAT=
+ExecStart=/srv/hauejw/venv/bin/uvicorn app:app --host 127.0.0.1 --port 8099 --workers 1
+Restart=always
+RestartSec=3
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/hauejw
+
+[Install]
+WantedBy=multi-user.target

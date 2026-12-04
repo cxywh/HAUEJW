@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "star-2026-12",
+      "date": "2026-12-04",
+      "title": "如果您喜欢这个作品",
+      "body": "欢迎在 GitHub 为本项目添加 star，感谢您的支持。",
+      "action": "https://github.com/cxywh/HAUEJW",
+      "actionText": "前往 GitHub",
+      "level": "info",
+      "until": "2027-06-30"
+    }
+  ]
+}

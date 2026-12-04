@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.ExitToApp
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.List
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
@@ -230,6 +231,7 @@ internal fun MePage(
                 MeRow(Icons.Outlined.Settings, "外观与显示", "纸墨 / 经典、强调色、白天夜晚") { onOpen(Pane.Theme) }
                 MeRow(Icons.Outlined.Notifications, "课前提醒", "提前多久、怎么提醒") { onOpen(Pane.Remind) }
                 MeRow(Icons.Outlined.Menu, "菜单顺序", "底部按钮的排列") { onOpen(Pane.Menus) }
+                MeRow(Icons.Outlined.Info, "关于", "版本、更新记录、公告与反馈") { onOpen(Pane.About) }
             }
             MeGroup("账户") {
                 MeRow(Icons.Outlined.Person, "切换账号", "多个账号各存各的") { onOpen(Pane.Accounts) }

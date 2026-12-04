@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "latest": "3.0.0",
+  "latestCode": 300,
+  "minSupportedCode": 100,
+  "items": [
+    {
+      "version": "3.0.0",
+      "code": 300,
+      "date": "2026-12-04",
+      "title": "纸墨主题、四页签导航、空闲教室",
+      "url": "https://github.com/cxywh/HAUEJW/releases/download/v3.0.0/HAUEJW-3.0.0.apk",
+      "notes": [
+        "新增纸墨主题，含白天与夜晚",
+        "新增底部导航：课表、成绩、考试、我的",
+        "新增空闲教室查询",
+        "登录适配教务系统新站点"
+      ]
+    }
+  ]
+}

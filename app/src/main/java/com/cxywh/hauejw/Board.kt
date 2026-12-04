@@ -533,6 +533,8 @@ internal sealed interface Pane {
     data object Widget : Pane
     data object Fee : Pane
     data object Classrooms : Pane
+    data object About : Pane
+    data object Feedback : Pane
     data class Detail(val course: Course) : Pane
     data class EditMenu(val course: Course) : Pane
     data class Rename(val course: Course) : Pane
@@ -702,6 +704,26 @@ internal fun BoardScreen(
                     }
                 }
             } else {
+
+            // ── 公告：只在打开应用后可见，关掉一次就不再来 ──
+            val banner = remember { mutableStateOf<Notice?>(null) }
+            LaunchedEffect(Unit) {
+                if (prefs.noticesOff) return@LaunchedEffect
+                val got = withContext(Dispatchers.IO) { runCatching { Site.notices() } }.getOrNull()
+                    ?: return@LaunchedEffect
+                val seen = prefs.noticesSeen
+                banner.value = got.firstOrNull { !it.expired() && it.id !in seen }
+            }
+            banner.value?.let { n ->
+                NoticeCard(
+                    notice = n,
+                    onClose = {
+                        prefs.noticesSeen = prefs.noticesSeen + n.id
+                        banner.value = null
+                    },
+                    onOpen = { Site.open(ctx, it.action) },
+                )
+            }
 
             // ── 标题栏 ──
             Column(Modifier.fillMaxWidth().background(C.card)) {
@@ -975,6 +997,8 @@ internal fun BoardScreen(
             is Pane.AllCourses -> AllCoursesPane(tt) { pane = null }
             is Pane.Menus -> MenusPane(prefs.menus) { pane = null }
             is Pane.Classrooms -> ClassroomPane(prefs, tt.term) { pane = null }
+            is Pane.About -> AboutPane(prefs, onFeedback = { pane = Pane.Feedback }) { pane = null }
+            is Pane.Feedback -> FeedbackPane { pane = null }
             is Pane.Theme -> ThemePane(
                 prefs,
                 onPick = { id ->

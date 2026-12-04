@@ -134,6 +134,25 @@ class Prefs(context: Context, private val fixedAccount: String? = null) {
         get() = sp.getString("jwHost", "") ?: ""
         set(v) = sp.edit().putString("jwHost", v).apply()
 
+    /** 公告：true = 打开应用时不再自动出现（「我的 → 关于」里仍然看得到） */
+    var noticesOff: Boolean
+        get() = sp.getBoolean("noticesOff", false)
+        set(v) = sp.edit().putBoolean("noticesOff", v).apply()
+
+    /** 已经手动关掉的公告 id，关过的不再自动弹 */
+    var noticesSeen: List<String>
+        get() = (sp.getString("noticesSeen", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(v) = sp.edit().putString("noticesSeen", v.distinct().takeLast(50).joinToString("\n")).apply()
+
+    /** 上次拉到的 updates.json 原文，离线也能翻更新记录 */
+    var updateJson: String?
+        get() = sp.getString("updateJson", null)
+        set(v) = sp.edit().putString("updateJson", v).apply()
+
+    var updateAt: Long
+        get() = sp.getLong("updateAt", 0L)
+        set(v) = sp.edit().putLong("updateAt", v).apply()
+
     /** 登录后从教务系统首页菜单里解析出的「菜单名 → 路径」，供常用页面直达用 */
     var menuJson: String?
         get() = sp.getString("menus", null)

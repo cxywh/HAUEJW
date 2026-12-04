@@ -1,0 +1,52 @@
+# HAUEJW 站点（子域 hauejw.cxywh.cn）
+#
+# 走 Cloudflare 代理（橙云）时，源站的 80 端口被 CF 用完，HTTP-01 签不了证书。
+# 因此这里用 Cloudflare 的 Origin Certificate（CF 面板 → SSL/TLS → Origin Server 生成，
+# 有效期 15 年），网站根目录直接放 notices.json / updates.json / api/。
+# 若把橙云改成灰云（仅 DNS），把下面 tls 两行删掉，Caddy 会自己签 Let's Encrypt。
+#
+# 这台机器 80 端口被别的服务占着（不能停），所以下面关掉 auto_https：
+# Caddy 只监听 443，不再抢 80，也不再自己申请证书（证书由 Cloudflare 签发）。
+# 访客的 http → https 跳转交给 Cloudflare 的「Always Use HTTPS」。
+
+{
+	auto_https off
+}
+
+hauejw.cxywh.cn {
+	encode zstd gzip
+
+	# Cloudflare Origin Certificate 放在这两个位置（权限 600，属主 caddy）
+	tls /etc/caddy/origin.pem /etc/caddy/origin.key
+
+	# 只认真实访客 IP：CF 会把客户端 IP 放在 CF-Connecting-IP
+	# （放在 sites 里，Caddy 才会把 X-Forwarded-For 交给我们）
+	reverse_proxy /api/* 127.0.0.1:8099 {
+		header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+	}
+
+	# 静态：公告与更新记录
+	handle /*.json {
+		root * /srv/hauejw/site
+		file_server
+		header Cache-Control "no-cache"
+		header Content-Type "application/json; charset=utf-8"
+	}
+
+	# 其它一律 404，不给目录列表
+	handle {
+		respond "not found" 404
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# 日志走 systemd journal（journalctl -u caddy），不写文件：
+	# 少一个目录权限的坑，/var/log 满不了，日志轮转也交给 journald。
+	log
+}

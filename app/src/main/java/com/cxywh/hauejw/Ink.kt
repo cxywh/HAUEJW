@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -201,10 +202,13 @@ fun InkField(
     modifier: Modifier = Modifier,
     isPassword: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    singleLine: Boolean = true,
+    minHeight: Dp = 0.dp,
 ) {
     val shape = RoundedCornerShape(S.corner)
     Box(
-        modifier.fillMaxWidth().clip(shape).background(C.card)
+        modifier.fillMaxWidth().then(if (minHeight > 0.dp) Modifier.heightIn(min = minHeight) else Modifier)
+            .clip(shape).background(C.card)
             .then(if (S.border > 0.dp) Modifier.border(S.border, C.ink, shape) else Modifier)
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
@@ -215,7 +219,7 @@ fun InkField(
             value = value,
             onValueChange = onValueChange,
             textStyle = TextStyle(fontSize = 15.sp, color = C.fg),
-            singleLine = true,
+            singleLine = singleLine,
             cursorBrush = SolidColor(C.accent),
             keyboardOptions = keyboardOptions,
             visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
