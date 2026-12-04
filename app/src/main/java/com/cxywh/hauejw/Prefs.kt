@@ -119,10 +119,20 @@ class Prefs(context: Context, private val fixedAccount: String? = null) {
         get() = sp.getBoolean("rememberPassword", false)
         set(v) = sp.edit().putBoolean("rememberPassword", v).apply()
 
-    /** 外观主题：light / dark */
+    /** 外观主题：ink / ink-night / light / dark。老用户的 light、dark 照旧能读 */
     var theme: String
-        get() = sp.getString("theme", "light") ?: "light"
+        get() = sp.getString("theme", "ink") ?: "ink"
         set(v) = sp.edit().putString("theme", v).apply()
+
+    /** 强调色覆盖（#RRGGBB）。空串 = 用皮肤自带的主色 */
+    var accent: String
+        get() = sp.getString("accent", "") ?: ""
+        set(v) = sp.edit().putString("accent", v).apply()
+
+    /** 上次探到的教务站点根地址（学校换过一次域名，三个端口都能用，记住快的那个） */
+    var jwHost: String
+        get() = sp.getString("jwHost", "") ?: ""
+        set(v) = sp.edit().putString("jwHost", v).apply()
 
     /** 登录后从教务系统首页菜单里解析出的「菜单名 → 路径」，供常用页面直达用 */
     var menuJson: String?

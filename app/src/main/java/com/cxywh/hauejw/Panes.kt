@@ -66,8 +66,9 @@ import java.util.Locale
 
 @Composable
 internal fun PaneShell(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
-    // 让开键盘：窗口已被系统按输入法高度缩过，但输入法自己画的圆角与阴影还会再压住底边约 41px
+    val paper = C.palette.paper
+    val shape = if (paper) RoundedCornerShape(0.dp) else RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+    // 让开键盘：窗口已被系统按输入法高度缩过，但输入法自己画的圆角与阴影还会再压住底边（41px）
     // （实测：面板底边 1548，输入法可见上沿 1507）。面板本身永远贴着底部，直接留出这段余量。
     Box(Modifier.fillMaxSize().imePadding().padding(bottom = 20.dp)) {
         Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { onClose() })
@@ -75,47 +76,109 @@ internal fun PaneShell(onClose: () -> Unit, content: @Composable ColumnScope.() 
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .clip(shape)
                 .background(C.card)
-                .then(if (C.palette.glass) Modifier.border(1.dp, C.cardBorder, shape) else Modifier)
+                .then(
+                    when {
+                        paper -> Modifier.border(3.dp, C.ink, shape)
+                        C.palette.glass -> Modifier.border(1.dp, C.cardBorder, shape)
+                        else -> Modifier
+                    },
+                )
                 .heightIn(max = 620.dp)
-                .padding(18.dp)
+                .padding(horizontal = 18.dp, vertical = 16.dp)
                 .verticalScroll(rememberScrollState()),
-            content = content,
-        )
+        ) {
+            if (paper) {
+                // 抽屉抓手：一条粗墨线，替代圆角带来的"能拖"暗示
+                Box(
+                    Modifier.align(Alignment.CenterHorizontally)
+                        .padding(bottom = 12.dp).width(46.dp).height(4.dp)
+                        .background(C.ink.copy(alpha = 0.55f)),
+                )
+            }
+            content()
+        }
     }
 }
 
 @Composable
 internal fun PaneTitle(text: String, onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = C.fg)
-        Spacer(Modifier.weight(1f))
-        Text("关闭", fontSize = 12.5.sp, color = C.dim,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onClose() }.padding(6.dp))
+        if (C.palette.paper) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SlashMark(5.dp, 15.dp)
+                Spacer(Modifier.width(7.dp))
+                Text(text, style = T.head(17.5.sp))
+                Spacer(Modifier.weight(1f))
+                Row(
+                    Modifier.border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
+                        .clickable { onClose() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text("关闭", style = T.body(11.5.sp, C.fg))
+                }
+            }
+        } else {
+            Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = C.fg)
+            Spacer(Modifier.weight(1f))
+            Text("关闭", fontSize = 12.5.sp, color = C.dim,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onClose() }.padding(6.dp))
+        }
     }
 }
 
 @Composable
 internal fun RowItem(title: String, sub: String? = null, danger: Boolean = false, onClick: () -> Unit) {
+    val paper = C.palette.paper
     Column(
-        Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 11.dp)
+        Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = if (paper) 12.dp else 11.dp)
     ) {
-        Text(title, fontSize = 14.sp, color = if (danger) C.danger else C.fg, fontWeight = FontWeight.Medium)
-        if (sub != null) Text(sub, fontSize = 11.sp, color = C.dim)
+        if (paper) {
+            Text(title, style = T.body(13.5.sp, if (danger) C.danger else C.fg))
+            if (sub != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(sub, style = T.note(10.5.sp))
+            }
+        } else {
+            Text(title, fontSize = 14.sp, color = if (danger) C.danger else C.fg, fontWeight = FontWeight.Medium)
+            if (sub != null) Text(sub, fontSize = 11.sp, color = C.dim)
+        }
     }
-    Box(Modifier.fillMaxWidth().height(0.5.dp).background(C.line))
+    Box(
+        Modifier.fillMaxWidth().height(if (paper) 1.5.dp else 0.5.dp)
+            .background(if (paper) C.ink.copy(alpha = 0.16f) else C.line),
+    )
 }
 
 @Composable
 internal fun Chip(text: String, selected: Boolean, compact: Boolean = false, onClick: () -> Unit) {
-    Text(
-        text, fontSize = if (compact) 12.sp else 12.5.sp,
-        color = if (selected) Color.White else C.fg,
-        modifier = Modifier.padding(end = if (compact) 5.dp else 6.dp, bottom = 6.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) C.accent else C.bg)
-            .clickable { onClick() }
-            .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 7.dp),
-    )
+    if (C.palette.paper) {
+        Box(
+            Modifier.padding(end = if (compact) 5.dp else 6.dp, bottom = 6.dp)
+                .clip(RoundedCornerShape(1.dp))
+                .background(if (selected) C.accent else Color.Transparent)
+                .then(
+                    if (selected) Modifier
+                    else Modifier.border(1.2.dp, C.ink.copy(alpha = 0.32f), RoundedCornerShape(1.dp))
+                )
+                .clickable { onClick() }
+                .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 6.dp),
+        ) {
+            Text(
+                text,
+                style = T.body(if (compact) 11.5.sp else 12.sp, if (selected) C.onAccent else C.fg),
+            )
+        }
+    } else {
+        Text(
+            text, fontSize = if (compact) 12.sp else 12.5.sp,
+            color = if (selected) Color.White else C.fg,
+            modifier = Modifier.padding(end = if (compact) 5.dp else 6.dp, bottom = 6.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (selected) C.accent else C.bg)
+                .clickable { onClick() }
+                .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 7.dp),
+        )
+    }
 }
 
 @Composable
@@ -128,24 +191,49 @@ internal fun WeeksPane(maxWeek: Int, current: Int, todayWeek: Int?, prefs: Prefs
                     for (w in rowStart until minOf(rowStart + 5, maxWeek + 1)) {
                         val isCurrent = w == current
                         val isThisWeek = w == todayWeek
+                        val paper = C.palette.paper
                         Column(
                             Modifier.weight(1f).padding(end = 6.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isCurrent) C.accentTint else C.bg)
+                                .clip(RoundedCornerShape(if (paper) 1.dp else 8.dp))
+                                .background(
+                                    when {
+                                        isCurrent -> C.accentTint
+                                        paper -> Color.Transparent
+                                        else -> C.bg
+                                    },
+                                )
+                                .then(
+                                    if (paper) Modifier.border(
+                                        if (isCurrent) 1.8.dp else 1.dp,
+                                        if (isCurrent) C.accent else C.ink.copy(alpha = 0.25f),
+                                        RoundedCornerShape(1.dp),
+                                    ) else Modifier
+                                )
                                 .clickable { prefs.lastWeek = w; onPick(w) }
                                 .padding(vertical = 9.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Text(
-                                "$w",
-                                fontSize = 13.5.sp,
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isCurrent) C.accent else C.fg,
-                            )
-                            Text(
-                                if (isThisWeek) "本周" else " ",
-                                fontSize = 8.5.sp, color = C.accent,
-                            )
+                            if (paper) {
+                                Text(
+                                    "$w",
+                                    style = T.num(14.sp, if (isCurrent) C.accent else C.fg),
+                                )
+                                Text(
+                                    if (isThisWeek) "本周" else " ",
+                                    style = T.body(8.5.sp, C.accent),
+                                )
+                            } else {
+                                Text(
+                                    "$w",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isCurrent) C.accent else C.fg,
+                                )
+                                Text(
+                                    if (isThisWeek) "本周" else " ",
+                                    fontSize = 8.5.sp, color = C.accent,
+                                )
+                            }
                         }
                     }
                     for (w in minOf(rowStart + 5, maxWeek + 1)..rowStart + 4) {
@@ -166,24 +254,52 @@ private data class Tool(
 
 @Composable
 private fun ToolCard(t: Tool, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (t.danger) C.dangerBg else C.card)
-            .border(1.dp, if (t.danger) Color.Transparent else C.cardBorder, RoundedCornerShape(12.dp))
-            .clickable { t.onClick() }
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-    ) {
-        Text(
-            t.title, fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
-            color = if (t.danger) C.danger else C.fg,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            t.sub, fontSize = 11.sp, color = C.dim,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp,
-        )
+    val paper = C.palette.paper
+    val corner = if (paper) 1.dp else 12.dp
+    // 纸墨版给右下角一块实色错位当硬阴影，卡片才不是贴在纸上的贴纸
+    val shaper = RoundedCornerShape(corner)
+    Box(modifier.padding(end = if (paper) 2.dp else 0.dp, bottom = if (paper) 2.dp else 0.dp)) {
+        if (paper) Box(Modifier.matchParentSize().offset(2.dp, 2.dp).background(C.shadow))
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(shaper)
+                .background(if (t.danger) C.dangerBg else C.card)
+                .border(
+                    if (paper) 1.5.dp else 1.dp,
+                    when {
+                        paper && t.danger -> C.danger.copy(alpha = 0.55f)
+                        paper -> C.ink
+                        t.danger -> Color.Transparent
+                        else -> C.cardBorder
+                    },
+                    shaper,
+                )
+                .clickable { t.onClick() }
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+        ) {
+        if (paper) {
+            Text(
+                t.title, style = T.head(13.5.sp, if (t.danger) C.danger else C.fg),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                t.sub, style = T.note(10.5.sp),
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            Text(
+                t.title, fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
+                color = if (t.danger) C.danger else C.fg,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                t.sub, fontSize = 11.sp, color = C.dim,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp,
+            )
+        }
+    }
     }
 }
 
@@ -204,10 +320,29 @@ private fun ToolGrid(items: List<Tool>) {
 
 @Composable
 private fun GroupLabel(text: String) {
-    Text(
-        text, fontSize = 11.5.sp, color = C.dim,
-        modifier = Modifier.padding(start = 2.dp, top = 14.dp, bottom = 7.dp),
-    )
+    if (C.palette.paper) {
+        // 分组名走「斜杠小标题」的小号版：一条短墨线 + 字距拉开的标签字
+        Row(
+            Modifier.padding(start = 2.dp, top = 16.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(14.dp).height(1.5.dp).background(C.ink))
+            Spacer(Modifier.width(7.dp))
+            // 这里的中文分组名不能进 Oswald 家族（只在拉丁字形里有字重），走系统字体
+            Text(
+                text,
+                style = TextStyle(
+                    fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
+                    color = C.fgSub, letterSpacing = 1.1.sp,
+                ),
+            )
+        }
+    } else {
+        Text(
+            text, fontSize = 11.5.sp, color = C.dim,
+            modifier = Modifier.padding(start = 2.dp, top = 14.dp, bottom = 7.dp),
+        )
+    }
 }
 
 @Composable
@@ -253,7 +388,7 @@ internal fun ToolsPane(
         GroupLabel("账号与外观")
         ToolGrid(
             listOf(
-                Tool("外观主题", "浅色、深色", onClick = onTheme),
+                Tool("外观主题", "纸墨、经典", onClick = onTheme),
                 Tool("切换账号", "多个账号各存各的", onClick = onAccounts),
                 Tool("重新登录", "清掉登录态再登一次", onClick = onLoginAgain),
                 Tool("退出并清除缓存", "本地修改会保留", danger = true, onClick = onLogout),
@@ -270,7 +405,7 @@ private fun sizeText(raw: String): String? {
         val p = s.split("x")
         val w = p.getOrNull(0)?.toIntOrNull()
         val h = p.getOrNull(1)?.toIntOrNull()
-        if (w != null && h != null) "${dpToCells(w)}×${dpToCells(h)} 格" to "$w×$h dp" else null
+        if (w != null && h != null) "${dpToCells(w)}×${dpToCells(h)} → " to "$w×$h dp" else null
     }
     if (pairs.isEmpty()) return null
     return "桌面上的卡片现在是 " + pairs.joinToString("、") { it.first + "（约 " + it.second + "）" }
@@ -296,7 +431,7 @@ internal fun WidgetPane(prefs: Prefs, onEcho: () -> Unit, onClose: () -> Unit) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("启用小组件", fontSize = 13.5.sp, color = C.fg)
             Spacer(Modifier.weight(1f))
-            Switch(
+            AppSwitch(
                 checked = on,
                 onCheckedChange = { v ->
                     on = v
@@ -306,7 +441,7 @@ internal fun WidgetPane(prefs: Prefs, onEcho: () -> Unit, onClose: () -> Unit) {
             )
         }
         Text(
-            "关掉后不再定时刷新，卡片上显示「已关闭」；桌面上那一块要移除，请在桌面长按它。",
+            "关掉后不再定时刷新，卡片上显示「已关闭」；桌面上那一块要移除，请在桌面长按它删掉",
             fontSize = 11.sp, color = C.dim,
         )
 
@@ -331,13 +466,13 @@ internal fun WidgetPane(prefs: Prefs, onEcho: () -> Unit, onClose: () -> Unit) {
         }
         Text(
             "「自动」跟着桌面上的实际宽度走：窄到 2 格就自动变简版。" +
-                "想改桌面那块的大小，长按卡片拖它的边或角——系统不给应用这个权限，只能手拖；" +
+                "想改桌面那块的大小，长按卡片拖它的边或角——系统不给应用这个权限，只能手拖。" +
                 "拖成 2 格后，「自动」会跟着换成简版。",
             fontSize = 11.sp, color = C.dim,
         )
 
         Spacer(Modifier.height(14.dp))
-        Button(
+        AppButton(
             onClick = { HaueWidget.pin(ctx) },
             colors = appButtonColors(),
             modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -367,7 +502,7 @@ internal fun EchoPane(prefs: Prefs, onEdit: () -> Unit, onClose: () -> Unit) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("显示回声洞", fontSize = 13.5.sp, color = C.fg)
             Spacer(Modifier.weight(1f))
-            Switch(
+            AppSwitch(
                 checked = on,
                 onCheckedChange = { v ->
                     on = v
@@ -381,7 +516,7 @@ internal fun EchoPane(prefs: Prefs, onEdit: () -> Unit, onClose: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         RowItem(
             "编辑内容",
-            if (count == 0) "现在一句都识别不出来" else "已识别 $count 句",
+            if (count == 0) "现在一句都识别不出。" else "已识别 $count 句",
             onClick = onEdit,
         )
 
@@ -393,10 +528,10 @@ internal fun EchoPane(prefs: Prefs, onEdit: () -> Unit, onClose: () -> Unit) {
         )
 
         Spacer(Modifier.height(10.dp))
-        TextButton(
+        AppTextButton(
             onClick = { HaueWidget.echoNow(ctx); note = "已让小组件换一条（会播一次故障动画）" },
             modifier = Modifier.fillMaxWidth().height(44.dp),
-        ) { Text("立刻换一条", color = C.accent) }
+        ) { Text("立刻换一句", color = C.accent) }
         note?.let {
             Spacer(Modifier.height(4.dp))
             Text(it, fontSize = 11.5.sp, color = C.okFg)
@@ -427,7 +562,7 @@ internal fun EchoEditorPane(onClose: () -> Unit) {
 
         Text(
             "写法：\"要显示的内容\";   引号里才是正文，分号或换行断句。\n" +
-                "中英文引号和分号都认，也认「」；整句一个引号都没写就整句照显。",
+                "中英文引号和分号都认，也认「」；整句一个引号都没写就整句照显示。",
             fontSize = 11.sp, color = C.dim,
         )
         Spacer(Modifier.height(10.dp))
@@ -443,7 +578,7 @@ internal fun EchoEditorPane(onClose: () -> Unit) {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            if (list.isEmpty()) "现在一句也识别不出来" else "已识别 ${list.size} 句",
+            if (list.isEmpty()) "现在一句也识别不出。" else "已识别 ${list.size} 句",
             fontSize = 11.5.sp, color = if (list.isEmpty()) C.warnFg else C.dim,
         )
         list.take(2).forEach { s ->
@@ -456,7 +591,7 @@ internal fun EchoEditorPane(onClose: () -> Unit) {
 
         Spacer(Modifier.height(12.dp))
         Row {
-            Button(
+            AppButton(
                 onClick = {
                     val cut = Echo.save(ctx, text)
                     note = if (cut) "已保存（超出上限的部分被截掉了）" else "已保存，小组件马上换用新内容"
@@ -466,7 +601,7 @@ internal fun EchoEditorPane(onClose: () -> Unit) {
                 modifier = Modifier.weight(1f).height(44.dp),
             ) { Text("保存") }
             Spacer(Modifier.width(10.dp))
-            TextButton(
+            AppTextButton(
                 onClick = {
                     val d = Echo.defaultText(ctx)
                     Echo.save(ctx, d)
@@ -561,7 +696,7 @@ internal fun RemindPane(prefs: Prefs, tt: Timetable?, onClose: () -> Unit) {
     ) { granted ->
         permitted = granted && NotificationManagerCompat.from(ctx).areNotificationsEnabled()
         note = if (permitted) "通知权限已开启。"
-        else "系统没给通知权限，提醒发不出来 —— 可到「本应用通知设置」里手动打开。"
+        else "系统没给通知权限，提醒发不出来——可到「本应用通知设置」里手动打开。"
     }
     val buttonColors = appButtonColors()
 
@@ -571,7 +706,7 @@ internal fun RemindPane(prefs: Prefs, tt: Timetable?, onClose: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("开启提醒", fontSize = 14.sp, color = C.fg)
             Spacer(Modifier.width(12.dp))
-            Switch(
+            AppSwitch(
                 checked = enabled,
                 onCheckedChange = { on ->
                     enabled = on
@@ -625,7 +760,7 @@ internal fun RemindPane(prefs: Prefs, tt: Timetable?, onClose: () -> Unit) {
         Spacer(Modifier.height(12.dp))
 
         if (!permitted) {
-            Button(
+            AppButton(
                 onClick = { askPerm.launch(Manifest.permission.POST_NOTIFICATIONS) },
                 colors = buttonColors,
                 modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -633,7 +768,7 @@ internal fun RemindPane(prefs: Prefs, tt: Timetable?, onClose: () -> Unit) {
             Spacer(Modifier.height(8.dp))
         }
 
-        Button(
+        AppButton(
             onClick = {
                 if (!permitted) askPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
                 else {
@@ -649,7 +784,7 @@ internal fun RemindPane(prefs: Prefs, tt: Timetable?, onClose: () -> Unit) {
         ) { Text("发一条测试提醒（5 秒后）") }
         Spacer(Modifier.height(8.dp))
 
-        Button(
+        AppButton(
             onClick = {
                 prefs.remindEnabled = enabled
                 prefs.remindMinutes = minutes
@@ -676,7 +811,7 @@ internal fun RemindPane(prefs: Prefs, tt: Timetable?, onClose: () -> Unit) {
                 "闹钟模式还差一项「全屏接管」授权：现在会亮屏响铃，但不会自动弹出界面。",
                 fontSize = 11.sp, color = C.danger,
             )
-            TextButton(
+            AppTextButton(
                 onClick = {
                     runCatching {
                         ctx.startActivity(
@@ -689,7 +824,7 @@ internal fun RemindPane(prefs: Prefs, tt: Timetable?, onClose: () -> Unit) {
             ) { Text("去允许全屏接管", fontSize = 12.sp, color = C.accent) }
         }
         Spacer(Modifier.height(8.dp))
-        TextButton(
+        AppTextButton(
             onClick = {
                 runCatching {
                     ctx.startActivity(
@@ -706,7 +841,7 @@ internal fun RemindPane(prefs: Prefs, tt: Timetable?, onClose: () -> Unit) {
 @Composable
 internal fun AllCoursesPane(tt: Timetable, onClose: () -> Unit) {
     PaneShell(onClose) {
-        PaneTitle("本学期全部课程（${tt.courses.size}）", onClose)
+        PaneTitle("本学期全部课程（${tt.courses.size} 门）", onClose)
         tt.courses.forEach { c ->
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Text(c.name, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = C.fg)
@@ -741,42 +876,213 @@ internal fun MenusPane(menus: Map<String, String>, onClose: () -> Unit) {
 }
 
 @Composable
-internal fun ThemePane(prefs: Prefs, onPick: (String) -> Unit, onClose: () -> Unit) {
-    val cur = prefs.theme
+internal fun ThemePane(
+    prefs: Prefs,
+    onPick: (String) -> Unit,
+    onAccent: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val cur = C.palette
+    val night = cur.dark
+    val paper = cur.paper
     PaneShell(onClose) {
-        PaneTitle("外观主题", onClose)
-        Text("选中立即生效，会记住选择。", fontSize = 11.5.sp, color = C.dim)
+        PaneTitle("外观与显示", onClose)
+
+        SlashHeader("个性", "PERSONALITY")
+        Row(Modifier.fillMaxWidth()) {
+            PersonalityCard(
+                title = "纸墨", en = "MANGA", paper = true, night = night, selected = paper,
+                modifier = Modifier.weight(1f),
+            ) { onPick(if (night) "ink-night" else "ink") }
+            Spacer(Modifier.width(12.dp))
+            PersonalityCard(
+                title = "经典", en = "CLASSIC", paper = false, night = night, selected = !paper,
+                modifier = Modifier.weight(1f),
+            ) { onPick(if (night) "dark" else "light") }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("纸墨是米色纸面 + 墨线硬边，经典是原来的圆角卡片。两种都能切白天/夜晚。", style = T.note(11.sp))
+
+        Spacer(Modifier.height(14.dp))
+        SlashHeader("强调色", "ACCENT")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ACCENTS.forEach { (hex, c) ->
+                AccentSwatch(
+                    c,
+                    on = if (prefs.accent.isBlank()) c == cur.accent
+                    else prefs.accent.equals(hex, ignoreCase = true),
+                    soft = prefs.accent.isBlank(),
+                ) { onAccent(hex) }
+                Spacer(Modifier.width(10.dp))
+            }
+            Box(Modifier.weight(1f))
+            Text(
+                "默认",
+                style = T.body(11.sp, if (prefs.accent.isBlank()) C.accent else C.dim),
+                modifier = Modifier.border(1.5.dp, C.ink.copy(alpha = 0.4f), RoundedCornerShape(S.corner))
+                    .clickable { onAccent("") }
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+        SlashHeader("纸张", "PAPER")
+        InkSegmented(
+            options = listOf("白天", "夜晚"),
+            selected = if (night) 1 else 0,
+            onSelect = { i ->
+                onPick(
+                    when {
+                        paper && i == 1 -> "ink-night"
+                        paper -> "ink"
+                        i == 1 -> "dark"
+                        else -> "light"
+                    },
+                )
+            },
+        )
         Spacer(Modifier.height(10.dp))
-        Palettes.all.forEach { p ->
-            val on = p.id == cur
-            Column(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (on) C.accentTint else C.bg)
-                    .clickable { onPick(p.id) }
-                    .padding(12.dp)
+        InkNote("主题只影响显示，不影响课表数据；切完桌面小组件会跟着刷新。")
+        Spacer(Modifier.height(6.dp))
+    }
+}
+
+/** 强调色候选。跟纸墨的印刷色系对齐：朱红、靛蓝、赭黄、青、墨 */
+private val ACCENTS = listOf(
+    "#D8232E" to Color(0xFFD8232E),
+    "#1D4CD6" to Color(0xFF1D4CD6),
+    "#DCA83B" to Color(0xFFDCA83B),
+    "#2E8C86" to Color(0xFF2E8C86),
+    "#1C150D" to Color(0xFF1C150D),
+)
+
+/**
+ * 强调色色块。on=当前生效（可能是自定义的，也可能只是皮肤自带），soft=不是用户显式选的，勾淡一点。
+ */
+@Composable
+private fun AccentSwatch(c: Color, on: Boolean, soft: Boolean = false, onClick: () -> Unit) {
+    val lum = 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
+    val shape = RoundedCornerShape(S.corner)
+    Box(
+        Modifier.size(34.dp)
+            // 描边故意走 ink，而不是按颜色调透明度：最后一个色块本身就是近黑的墨色，
+            // 没有一圈米白描边时在暗底上等于消失。
+            .then(
+                if (on) Modifier.border(2.5.dp, C.ink, shape)
+                else Modifier.border(1.5.dp, C.ink.copy(alpha = 0.55f), shape),
+            )
+            .background(c)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (on) {
+            val mark = if (lum > 0.55f) Color(0xFF1C150D) else Color.White
+            Box(
+                Modifier.size(15.dp).background(mark.copy(alpha = if (soft) 0.45f else 1f), shape),
+                contentAlignment = Alignment.Center,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    listOf(p.bg, p.card, p.accent).forEach { c ->
-                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(c))
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(p.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = C.fg)
-                    if (on) {
-                        Spacer(Modifier.width(6.dp))
-                        Text("使用中", fontSize = 10.sp, color = C.accent)
-                    }
-                }
-                Spacer(Modifier.height(3.dp))
-                Text(p.desc, fontSize = 11.sp, color = C.dim)
+                Text(
+                    "✓", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    color = if (mark == Color.White) Color(0xFF14110C) else Color.White,
+                )
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "主题只影响显示，不影响课表数据。",
-            fontSize = 11.sp, color = C.dim,
-        )
+    }
+}
+
+/**
+ * 个性预览卡：不渲染真界面，只画个缩略示意（纸面色块 vs 圆角卡片），
+ * 选中态是参考图那种"朱红描边 + 左上角勾"。
+ */
+@Composable
+private fun PersonalityCard(
+    title: String,
+    en: String,
+    paper: Boolean,
+    night: Boolean,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(S.corner)
+    val pvBg = if (paper) { if (night) Color(0xFF1F1B15) else Color(0xFFF9F5E9) }
+    else { if (night) Color(0xFF0E1015) else Color(0xFFEFF2F7) }
+    val pvInk = if (night) Color(0xFFEDE3CC) else Color(0xFF1C150D)
+    val pvAccent = if (paper) { if (night) Color(0xFFE4434A) else Color(0xFFD8232E) }
+    else { if (night) Color(0xFF8B95FF) else Color(0xFF4F46E5) }
+    val pvCard = if (night) Color(0xFF171A21) else Color(0xFFFCFDFF)
+
+    Column(
+        modifier
+            .then(
+                if (selected) Modifier.border(2.5.dp, C.accent, shape)
+                else Modifier.border(1.5.dp, C.ink.copy(alpha = 0.30f), shape),
+            )
+            .background(C.card)
+            .clickable { onClick() }
+            .padding(7.dp),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(58.dp)
+                .then(if (paper) Modifier.border(1.5.dp, pvInk, RoundedCornerShape(1.dp)) else Modifier)
+                .background(pvBg)
+                .padding(8.dp),
+        ) {
+            if (paper) {
+                // 纸墨：画成一张缩小的课表 —— 顶部朱红色块 + 三列带墨框的课格
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().height(4.dp)) {
+                        Box(Modifier.width(14.dp).fillMaxHeight().background(pvAccent))
+                        Spacer(Modifier.width(3.dp))
+                        Box(Modifier.weight(1f).fillMaxHeight().background(pvInk))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        repeat(3) { col ->
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                repeat(if (col == 1) 2 else 1) { row ->
+                                    Row(
+                                        Modifier.fillMaxWidth().height(if (col == 1) 17.dp else 26.dp)
+                                            .background(if (night) Color(0xFF2A251C) else Color(0xFFFFFCF2))
+                                            .border(1.dp, pvInk),
+                                    ) {
+                                        Box(
+                                            Modifier.width(2.dp).fillMaxHeight()
+                                                .background(if (col == 0) pvAccent else pvInk.copy(alpha = 0.75f)),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // 经典：圆角白底 + 一条主色短线
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().background(pvCard, RoundedCornerShape(8.dp))
+                            .padding(7.dp),
+                    ) {
+                        Column {
+                            Box(Modifier.width(16.dp).height(7.dp).background(pvAccent, RoundedCornerShape(4.dp)))
+                            Spacer(Modifier.height(6.dp))
+                            Box(Modifier.fillMaxWidth(0.7f).height(4.dp).background(pvInk.copy(alpha = 0.25f), RoundedCornerShape(2.dp)))
+                        }
+                    }
+                }
+            }
+            if (selected) {
+                Box(
+                    Modifier.size(16.dp).background(pvAccent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("✓", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(title, style = T.head(14.sp))
+        Text(en, style = T.label(8.5.sp, C.fgSub), maxLines = 1)
     }
 }
 
@@ -791,13 +1097,17 @@ internal fun DetailPane(c: Course, week: Int, onEdit: () -> Unit, onClose: () ->
         if (c.credit.isNotBlank()) DetailLine("学分", c.credit)
         if (c.category.isNotBlank()) DetailLine("类别", c.category + c.kind)
         if (c.exam.isNotBlank()) DetailLine("考核", c.exam)
-        if (c.className.isNotBlank()) DetailLine("教学班", c.className)
+        if (c.className.isNotBlank()) DetailLine("教学楼", c.className)
         Spacer(Modifier.height(14.dp))
-        Button(
-            onClick = onEdit,
-            colors = appButtonColors(),
-            modifier = Modifier.fillMaxWidth().height(44.dp),
-        ) { Text("编辑这节课") }
+        if (C.palette.paper) {
+            InkButton("编辑这节课", modifier = Modifier.fillMaxWidth(), onClick = onEdit)
+        } else {
+            AppButton(
+                onClick = onEdit,
+                colors = appButtonColors(),
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+            ) { Text("编辑这节课") }
+        }
     }
 }
 
@@ -824,7 +1134,7 @@ internal fun EditMenuPane(
             fontSize = 11.5.sp, color = C.dim,
         )
         Spacer(Modifier.height(12.dp))
-        RowItem("重命名课程", "该课程所有周的显示名一起改", onClick = onRename)
+        RowItem("重命名课名", "该课程所有周的显示名一起改", onClick = onRename)
         RowItem("从本周移除这节课", onClick = {
             onOp(EditOp(EditKind.REMOVE_THIS, course.key, week = week, day = course.dayOfWeek, start = course.startSlot, end = course.endSlot))
         })
@@ -852,7 +1162,7 @@ internal fun RenamePane(course: Course, edits: EditLayer, onDone: (String) -> Un
     val shown = edits.renamedKey(course.key) ?: course.name
     var text by remember { mutableStateOf(shown) }
     PaneShell(onClose) {
-        PaneTitle("重命名课程", onClose)
+        PaneTitle("重命名课名", onClose)
         Text("原名：${course.name}", fontSize = 12.sp, color = C.dim)
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
@@ -864,13 +1174,13 @@ internal fun RenamePane(course: Course, edits: EditLayer, onDone: (String) -> Un
         Text("留空则保持原名；改名后课表里这门课的所有周都会显示新名字。", fontSize = 11.sp, color = C.dim)
         Spacer(Modifier.height(14.dp))
         Row {
-            Button(
+            AppButton(
                 onClick = { if (text.isNotBlank()) onDone(text.trim()) else onClose() },
                 colors = appButtonColors(),
                 modifier = Modifier.weight(1f).height(44.dp),
             ) { Text("保存") }
             Spacer(Modifier.width(10.dp))
-            TextButton(onClick = onClose, modifier = Modifier.weight(1f).height(44.dp)) { Text("取消", color = C.dim) }
+            AppTextButton(onClick = onClose, modifier = Modifier.weight(1f).height(44.dp)) { Text("取消", color = C.dim) }
         }
     }
 }
@@ -916,7 +1226,7 @@ internal fun MovePane(course: Course, week: Int, onDone: (EditOp) -> Unit, onClo
             Chip("本学期此课全部", all) { all = true }
         }
         Spacer(Modifier.height(14.dp))
-        Button(
+        AppButton(
             onClick = {
                 val s = start.coerceAtMost(Slots.COUNT)
                 if (all) {
@@ -942,13 +1252,32 @@ internal fun MovePane(course: Course, week: Int, onDone: (EditOp) -> Unit, onClo
 
 @Composable
 internal fun Arrow(text: String, enabled: Boolean, onClick: () -> Unit) {
-    Text(
-        text, fontSize = 18.sp,
-        color = if (enabled) C.fg else C.lineStrong,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 10.dp, vertical = 2.dp),
-    )
+    if (C.palette.paper) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .then(
+                    if (enabled) Modifier.border(1.5.dp, C.ink, RoundedCornerShape(1.dp))
+                    else Modifier.border(1.5.dp, C.ink.copy(alpha = 0.22f), RoundedCornerShape(1.dp)),
+                )
+                .clip(RoundedCornerShape(1.dp))
+                .clickable(enabled = enabled) { onClick() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text, style = T.num(14.sp, if (enabled) C.fg else C.ink.copy(alpha = 0.25f)),
+                modifier = Modifier.offset(y = (-1).dp),
+            )
+        }
+    } else {
+        Text(
+            text, fontSize = 18.sp,
+            color = if (enabled) C.fg else C.lineStrong,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = enabled) { onClick() }
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+        )
+    }
 }
 
 @Composable
@@ -1062,7 +1391,7 @@ internal fun FeePane(prefs: Prefs, onClose: () -> Unit) {
         )
     }
 
-    /** 忘记登录：清本机状态并把界面复位。两处按钮共用，省得各写一遍还漏字段 */
+    /** 忘记登录：清本机状态并把界面复位。两处按钮共用，省得各写一遍还漏字。 */
     fun forget() {
         CardFee.wipe(ctx, sno)
         auth = null
@@ -1184,7 +1513,7 @@ internal fun FeePane(prefs: Prefs, onClose: () -> Unit) {
             )
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(
+                AppTextButton(
                     onClick = { openLogin() },
                     colors = ButtonDefaults.textButtonColors(contentColor = C.accent),
                 ) { Text("登录校园卡") }
@@ -1241,10 +1570,10 @@ internal fun FeePane(prefs: Prefs, onClose: () -> Unit) {
             }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { openLogin() }, colors = ButtonDefaults.textButtonColors(contentColor = C.accent)) {
+                AppTextButton(onClick = { openLogin() }, colors = ButtonDefaults.textButtonColors(contentColor = C.accent)) {
                     Text("重新登录")
                 }
-                TextButton(
+                AppTextButton(
                     onClick = { forget() },
                     colors = ButtonDefaults.textButtonColors(contentColor = C.dim),
                 ) { Text("忘记登录") }
@@ -1288,7 +1617,7 @@ internal fun FeePane(prefs: Prefs, onClose: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("定时查询", fontSize = 13.5.sp, color = C.fg)
             Spacer(Modifier.weight(1f))
-            Switch(
+            AppSwitch(
                 checked = autoOn,
                 onCheckedChange = { on ->
                     autoOn = on
@@ -1299,7 +1628,7 @@ internal fun FeePane(prefs: Prefs, onClose: () -> Unit) {
             )
         }
         Spacer(Modifier.height(2.dp))
-        Text("每天 ${two(hour)}:${two(minute)} 查一次，结果存本机", fontSize = 11.sp, color = C.dim)
+        Text("每天 ${two(hour)}:${two(minute)} 查一次，结果存本地。", fontSize = 11.sp, color = C.dim)
         Spacer(Modifier.height(8.dp))
         TimeWheel(
             hour = hour, minute = minute,
@@ -1320,7 +1649,7 @@ internal fun FeePane(prefs: Prefs, onClose: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("余额预警", fontSize = 13.5.sp, color = C.fg)
             Spacer(Modifier.weight(1f))
-            Switch(
+            AppSwitch(
                 checked = warnOn,
                 onCheckedChange = { on ->
                     warnOn = on
@@ -1358,7 +1687,7 @@ internal fun FeePane(prefs: Prefs, onClose: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             Text("系统未给通知权限，预警发不出来。", fontSize = 11.5.sp, color = C.danger)
             Spacer(Modifier.height(6.dp))
-            TextButton(
+            AppTextButton(
                 onClick = { askPerm.launch(Manifest.permission.POST_NOTIFICATIONS) },
                 colors = ButtonDefaults.textButtonColors(contentColor = C.accent),
             ) { Text("允许通知权限") }
@@ -1379,10 +1708,10 @@ internal fun FeePane(prefs: Prefs, onClose: () -> Unit) {
 
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { tick++ }, colors = ButtonDefaults.textButtonColors(contentColor = C.accent)) {
+            AppTextButton(onClick = { tick++ }, colors = ButtonDefaults.textButtonColors(contentColor = C.accent)) {
                 Text("立即查询")
             }
-            TextButton(
+            AppTextButton(
                 onClick = {
                     prefs.cardRoom = ""
                     prefs.cardRoomName = ""
@@ -1395,10 +1724,10 @@ internal fun FeePane(prefs: Prefs, onClose: () -> Unit) {
                 },
                 colors = ButtonDefaults.textButtonColors(contentColor = C.accent),
             ) { Text("换房间") }
-            TextButton(onClick = { openLogin() }, colors = ButtonDefaults.textButtonColors(contentColor = C.accent)) {
+            AppTextButton(onClick = { openLogin() }, colors = ButtonDefaults.textButtonColors(contentColor = C.accent)) {
                 Text("重新登录")
             }
-            TextButton(
+            AppTextButton(
                 onClick = { forget() },
                 colors = ButtonDefaults.textButtonColors(contentColor = C.dim),
             ) { Text("忘记登录") }

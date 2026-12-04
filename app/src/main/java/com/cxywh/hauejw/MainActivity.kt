@@ -14,7 +14,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Diag.attach(getExternalFilesDir(null) ?: filesDir)   // 吞掉的失败落到 diag.log，adb 可直取
         val prefs = Prefs(this)
-        C.palette = C.byId(prefs.theme)
+        C.setTheme(prefs.theme, parseAccent(prefs.accent))
+        // 教务地址：上次探到能用的先试，探到新的再存回去（学校换域名后老地址 124.system 已关停）
+        JwApi.savedBase = prefs.jwHost
+        JwApi.onBaseResolved = { b -> prefs.jwHost = b }
 
         // 系统清过后台时闹钟可能被清掉：启动时补排一次，漏掉的补查一次；后台线程，不拖慢启动
         Thread {

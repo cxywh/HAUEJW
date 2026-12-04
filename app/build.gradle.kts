@@ -21,8 +21,8 @@ android {
         applicationId = "com.cxywh.hauejw"
         minSdk = 26          // Android 8.0+（java.time 原生可用）
         targetSdk = 35
-        versionCode = 60
-        versionName = "0.2.3"
+        versionCode = 300
+        versionName = "3.0.0"
     }
 
     signingConfigs {
@@ -78,6 +78,8 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.03.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+    // 底部导航与「我的」页里的线性图标：只要核心那几十个，不引 extended（那会多好几 MB）
+    implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.core:core-ktx:1.16.0")

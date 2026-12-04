@@ -1,6 +1,7 @@
 package com.cxywh.hauejw
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -116,7 +118,7 @@ object ExamsApi {
 }
 
 @Composable
-fun ExamsPane(onClose: () -> Unit) {
+fun ExamsPane(onClose: () -> Unit, page: Boolean = false) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -148,12 +150,8 @@ fun ExamsPane(onClose: () -> Unit) {
             msg = ""
             val res = withContext(Dispatchers.IO) {
                 runCatching {
-                    try {
-                        ExamsApi.fetch(ctx, year, term)
-                    } catch (e: Exception) {
-                        if (!relogin(ctx)) throw e
-                        ExamsApi.fetch(ctx, year, term)
-                    }
+                    // 会话过期时学校会回空响应/登录页：重探地址并补登一次再重试（密码不出设备）
+                    JwApi.withSession(ctx) { ExamsApi.fetch(ctx, year, term) }
                 }.onFailure { e -> Diag.record("Exams.load", e) }
             }
             busy = false
@@ -173,28 +171,57 @@ fun ExamsPane(onClose: () -> Unit) {
         }
     }
 
+    val paper = C.palette.paper
+
     Column(
         Modifier.fillMaxSize().background(C.bg).padding(14.dp).verticalScroll(rememberScrollState()),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("考试信息", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = C.fg, modifier = Modifier.weight(1f))
-            Text("关闭", fontSize = 14.sp, color = C.dim, modifier = Modifier.clickable { onClose() })
+            if (paper) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    SlashMark(6.dp, 17.dp)
+                    Spacer(Modifier.width(7.dp))
+                    Text("考试信息", style = T.head(19.sp))
+                }
+                if (!page) {
+                    Text(
+                        "关闭",
+                        fontSize = 12.sp, color = C.fg,
+                        modifier = Modifier
+                            .border(1.2.dp, C.fg.copy(alpha = 0.5f))
+                            .clickable { onClose() }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            } else {
+                Text("考试信息", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = C.fg, modifier = Modifier.weight(1f))
+                if (!page) Text("关闭", fontSize = 14.sp, color = C.dim, modifier = Modifier.clickable { onClose() })
+            }
         }
         Spacer(Modifier.height(4.dp))
-        Text(
-            "时间 / 考场以学校系统为准，考前请再核一次。",
-            fontSize = 11.sp, color = C.dim,
-        )
+        if (paper) {
+            InkNote("时间 / 考场以学校系统为准，考前请再核一次。")
+        } else {
+            Text(
+                "时间 / 考场以学校系统为准，考前请再核一次。",
+                fontSize = 11.sp, color = C.dim,
+            )
+        }
         Spacer(Modifier.height(12.dp))
 
-        Text("学年", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.fg)
+        val groupLabel = @Composable { s: String ->
+            if (paper) InkGroupLabel(s)
+            else Text(s, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.fg)
+        }
+
+        groupLabel("学年")
         Spacer(Modifier.height(6.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             years.forEach { y -> Chip("$y-${y + 1}", y == year) { year = y } }
         }
         Spacer(Modifier.height(10.dp))
 
-        Text("学制", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.fg)
+        groupLabel("学制")
         Spacer(Modifier.height(6.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("四年制", span == 4) { span = 4 }
@@ -202,7 +229,7 @@ fun ExamsPane(onClose: () -> Unit) {
         }
         Spacer(Modifier.height(12.dp))
 
-        Text("学期", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.fg)
+        groupLabel("学期")
         Spacer(Modifier.height(6.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TERM_OPTIONS.forEach { (code, label) -> Chip(label, code == term) { term = code } }
@@ -210,12 +237,21 @@ fun ExamsPane(onClose: () -> Unit) {
         Spacer(Modifier.height(14.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(if (busy) C.dim else C.accent)
-                    .clickable(enabled = !busy) { load() }
-                    .padding(horizontal = 22.dp, vertical = 11.dp),
-            ) {
-                Text(if (busy) "查询中…" else "查询", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            if (paper) {
+                InkButton(
+                    text = if (busy) "查询中…" else "查询",
+                    modifier = Modifier.width(118.dp),
+                    enabled = !busy,
+                    loading = busy,
+                ) { load() }
+            } else {
+                Box(
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(if (busy) C.dim else C.accent)
+                        .clickable(enabled = !busy) { load() }
+                        .padding(horizontal = 22.dp, vertical = 11.dp),
+                ) {
+                    Text(if (busy) "查询中…" else "查询", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                }
             }
             Spacer(Modifier.width(10.dp))
             Text("共 ${rows?.size ?: 0} 场", fontSize = 12.sp, color = C.dim)
@@ -223,17 +259,32 @@ fun ExamsPane(onClose: () -> Unit) {
 
         if (msg.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
-            Text(msg, fontSize = 12.sp, color = C.danger)
+            if (paper) InkNote(msg, color = C.danger) else Text(msg, fontSize = 12.sp, color = C.danger)
         }
 
         rows?.let { list ->
             Spacer(Modifier.height(12.dp))
             list.forEach { r ->
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth()
+                        .then(
+                            if (paper) {
+                                Modifier
+                                    .border(1.5.dp, C.fg)
+                                    .background(C.card)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            } else {
+                                Modifier.clip(RoundedCornerShape(10.dp)).background(C.card)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            },
+                        ),
                 ) {
-                    Text(r.kcmc.ifBlank { "（未命名课程）" }, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = C.fg)
+                    Text(
+                        r.kcmc.ifBlank { "（未命名课程）" },
+                        fontSize = if (paper) 14.5.sp else 15.sp,
+                        fontWeight = if (paper) FontWeight.Black else FontWeight.Medium,
+                        color = C.fg,
+                    )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         buildString {
@@ -241,7 +292,7 @@ fun ExamsPane(onClose: () -> Unit) {
                             if (r.place.isNotBlank()) { if (isNotEmpty()) append(" · "); append(r.place) }
                             if (r.seat.isNotBlank()) { if (isNotEmpty()) append(" · "); append("座位 ${r.seat}") }
                         }.ifBlank { "时间 / 考场待学校公布" },
-                        fontSize = 13.sp, color = C.accent, fontWeight = FontWeight.Medium,
+                        fontSize = 12.5.sp, color = C.accent, fontWeight = FontWeight.Medium,
                     )
                     if (r.kind.isNotBlank() || r.teacher.isNotBlank()) {
                         Spacer(Modifier.height(3.dp))

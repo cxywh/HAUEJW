@@ -28,3 +28,5 @@
 
 - Jetpack Compose / AndroidX（Apache-2.0）
 - Kotlin 标准库（Apache-2.0）
+- Oswald 字体（SIL Open Font License 1.1），用于界面的数字与拉丁标签，
+  许可证全文见 `dev/fonts/OFL.txt`，字体文件 `app/src/main/res/font/oswald_*.ttf`

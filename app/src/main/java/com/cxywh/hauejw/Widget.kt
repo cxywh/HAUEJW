@@ -118,7 +118,13 @@ class HaueWidget : AppWidgetProvider() {
         // ── 小组件配色：直接用 Theme.kt 的 Palettes，不再手抄十六进制 ──
         // 背景是带圆角的 shape drawable（RemoteViews 没法在运行时补圆角），它的两个底色
         // 落在 res/values/colors.xml，改主题时只需对齐那两行。
-        private fun wBg(p: Palette) = if (p.dark) R.drawable.widget_bg_dark else R.drawable.widget_bg_light
+        private fun wBg(p: Palette) = when {
+            // 纸墨皮肤是一套独立的画法：纸面 + 墨线 + 硬阴影，不跟着 light/dark 两张圆角底走
+            p.paper && p.dark -> R.drawable.widget_bg_paper_night
+            p.paper -> R.drawable.widget_bg_paper
+            p.dark -> R.drawable.widget_bg_dark
+            else -> R.drawable.widget_bg_light
+        }
         private fun wFg(p: Palette) = p.fg.toArgb()
         private fun wSub(p: Palette) = p.fgSub.toArgb()
         private fun wDim(p: Palette) = p.dim.toArgb()

@@ -1,6 +1,7 @@
 package com.cxywh.hauejw
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -117,25 +118,9 @@ internal fun termLabel(code: Int): String =
 internal fun entryYearOf(ctx: android.content.Context): Int? =
     Prefs(ctx).username.take(4).toIntOrNull()?.takeIf { it in 1990..2100 }
 
-/**
- * 会话过期时用本机加密存的学号+密码补登一次。
- * 密码只在本机解密、只发往学校服务器，不出设备、不进日志。
- */
-internal fun relogin(ctx: android.content.Context): Boolean = try {
-    val user = Prefs(ctx).username
-    val pass = SecretStore.load(ctx, user)
-    if (user.isBlank() || pass.isNullOrBlank()) {
-        false
-    } else {
-        JwApi.login(user, pass)
-        true
-    }
-} catch (e: Exception) {
-    false
-}
-
 @Composable
-fun ScoresPane(onClose: () -> Unit) {
+fun ScoresPane(onClose: () -> Unit, page: Boolean = false) {
+    val paper = C.palette.paper
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     // 学号前四位 = 入学年；据此列出对应学制的学年（四年制本科 / 三年制专科）
@@ -173,13 +158,8 @@ fun ScoresPane(onClose: () -> Unit) {
             msg = ""
             val res = withContext(Dispatchers.IO) {
                 runCatching {
-                    // 会话过期时学校会回空响应/登录页：用本机加密存的密码补登一次再重试（密码不出设备）
-                    try {
-                        ScoresApi.fetch(year, term)
-                    } catch (e: Exception) {
-                        if (!relogin(ctx)) throw e
-                        ScoresApi.fetch(year, term)
-                    }
+                    // 会话过期时学校会回空响应/登录页：重探地址并补登一次再重试（密码不出设备）
+                    JwApi.withSession(ctx) { ScoresApi.fetch(year, term) }
                 }.onFailure { e -> Diag.record("Scores.load", e) }
             }
             busy = false
@@ -212,12 +192,7 @@ fun ScoresPane(onClose: () -> Unit) {
                 cumNote = "读取中 ${i + 1}/${pairs.size}（$y-${y + 1} ${termLabel(code)}）"
                 val got = withContext(Dispatchers.IO) {
                     runCatching {
-                        try {
-                            ScoresApi.fetch(y, code).rows
-                        } catch (e: Exception) {
-                            if (!relogin(ctx)) throw e
-                            ScoresApi.fetch(y, code).rows
-                        }
+                        JwApi.withSession(ctx) { ScoresApi.fetch(y, code).rows }
                     }.onFailure { e -> Diag.record("Scores.cumulative", e) }.getOrNull()
                 }
                 when {
@@ -237,28 +212,49 @@ fun ScoresPane(onClose: () -> Unit) {
         }
     }
 
+    Box(Modifier.fillMaxSize().background(C.bg)) {
+    PaperBackdrop()
     Column(
-        Modifier.fillMaxSize().background(C.bg).padding(14.dp).verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().padding(14.dp).verticalScroll(rememberScrollState()),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("我的成绩", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = C.fg, modifier = Modifier.weight(1f))
-            Text("关闭", fontSize = 14.sp, color = C.dim, modifier = Modifier.clickable { onClose() })
+            if (C.palette.paper) {
+                SlashMark(5.dp, 15.dp)
+                Spacer(Modifier.width(7.dp))
+                Text("我的成绩", style = T.head(18.sp), modifier = Modifier.weight(1f))
+                if (!page) {
+                    Box(
+                        Modifier.border(1.5.dp, C.ink, RoundedCornerShape(1.dp))
+                            .clickable { onClose() }.padding(horizontal = 10.dp, vertical = 5.dp),
+                    ) { Text("关闭", style = T.body(11.5.sp, C.fg)) }
+                    Spacer(Modifier.width(2.dp))
+                }
+            } else {
+                Text("我的成绩", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = C.fg, modifier = Modifier.weight(1f))
+                if (!page) Text("关闭", fontSize = 14.sp, color = C.dim, modifier = Modifier.clickable { onClose() })
+            }
         }
         Spacer(Modifier.height(4.dp))
-        Text(
-            "红色 = 不及格，其余按学校规则显示。",
-            fontSize = 11.sp, color = C.dim,
-        )
+        if (C.palette.paper) {
+            InkNote("红色 = 不及格，其余按学校规则显示。")
+        } else {
+            Text(
+                "红色 = 不及格，其余按学校规则显示。",
+                fontSize = 11.sp, color = C.dim,
+            )
+        }
         Spacer(Modifier.height(12.dp))
 
-        Text("学年", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.fg)
+        if (paper) InkGroupLabel("学年")
+        else Text("学年", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.fg)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             years.forEach { y -> Chip("$y-${y + 1}", y == year) { year = y } }
         }
         Spacer(Modifier.height(10.dp))
 
-        Text("学制", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.fg)
+        if (paper) InkGroupLabel("学制")
+        else Text("学制", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.fg)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("四年制", span == 4) { span = 4 }
@@ -266,7 +262,8 @@ fun ScoresPane(onClose: () -> Unit) {
         }
         Spacer(Modifier.height(12.dp))
 
-        Text("学期", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.fg)
+        if (paper) InkGroupLabel("学期")
+        else Text("学期", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.fg)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TERM_OPTIONS.forEach { (code, label) ->
@@ -276,6 +273,11 @@ fun ScoresPane(onClose: () -> Unit) {
         Spacer(Modifier.height(14.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (C.palette.paper) {
+                Box(Modifier.width(118.dp)) {
+                    InkButton(if (busy) "查询中…" else "查询", enabled = !busy, loading = busy) { load() }
+                }
+            } else {
             Box(
                 Modifier.clip(RoundedCornerShape(10.dp)).background(if (busy) C.dim else C.accent)
                     .clickable(enabled = !busy) { load() }
@@ -284,19 +286,25 @@ fun ScoresPane(onClose: () -> Unit) {
                 Text(if (busy) "查询中…" else "查询", color = androidx.compose.ui.graphics.Color.White,
                     fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
+            }
             Spacer(Modifier.width(10.dp))
             Text("共 ${rows?.size ?: 0} 门", fontSize = 12.sp, color = C.dim)
         }
 
         Spacer(Modifier.height(10.dp))
         Box(
-            Modifier.clip(RoundedCornerShape(10.dp)).background(if (cumBusy) C.dim else C.accentTint)
+            Modifier
+                .then(
+                    if (C.palette.paper) Modifier.border(1.5.dp, C.ink, RoundedCornerShape(1.dp))
+                    else Modifier.clip(RoundedCornerShape(10.dp)).background(if (cumBusy) C.dim else C.accentTint),
+                )
+                .then(if (C.palette.paper) Modifier.background(C.card) else Modifier)
                 .clickable(enabled = !cumBusy) { if (!cumBusy) loadCumulative() }
                 .padding(horizontal = 18.dp, vertical = 10.dp),
         ) {
             Text(
                 if (cumBusy) "汇总中…" else "累计全部学期（GPA / 学分）",
-                color = if (cumBusy) C.onAccent else C.fg,
+                color = if (cumBusy && !C.palette.paper) C.onAccent else C.fg,
                 fontSize = 13.sp, fontWeight = FontWeight.Medium,
             )
         }
@@ -322,7 +330,8 @@ fun ScoresPane(onClose: () -> Unit) {
                 val n = r.cj.toDoubleOrNull()
                 val fail = n != null && n < 60
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card)
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(if (C.palette.paper) 1.dp else 10.dp)).background(C.card)
+                        .then(if (C.palette.paper) Modifier.border(1.5.dp, C.ink, RoundedCornerShape(1.dp)) else Modifier)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -348,6 +357,7 @@ fun ScoresPane(onClose: () -> Unit) {
         }
         Spacer(Modifier.height(20.dp))
     }
+    }
 }
 
 /**
@@ -357,10 +367,21 @@ fun ScoresPane(onClose: () -> Unit) {
 @Composable
 internal fun ScoreSummaryCard(title: String, sum: ScoreSummary) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.card)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(if (C.palette.paper) 1.dp else 12.dp)).background(C.card)
+            .then(if (C.palette.paper) Modifier.border(1.5.dp, C.ink, RoundedCornerShape(1.dp)) else Modifier)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Text(title, fontSize = 12.sp, color = C.dim)
+        if (C.palette.paper) {
+            Text(
+                title,
+                style = androidx.compose.ui.text.TextStyle(
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    color = C.fgSub, letterSpacing = 1.1.sp,
+                ),
+            )
+        } else {
+            Text(title, fontSize = 12.sp, color = C.dim)
+        }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
@@ -401,12 +422,20 @@ internal fun ScoreSummaryCard(title: String, sum: ScoreSummary) {
 @Composable
 internal fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(20.dp))
+        Modifier
+            .clip(RoundedCornerShape(if (C.palette.paper) 1.dp else 20.dp))
             .background(if (on) C.accent else C.card)
+            .then(
+                if (C.palette.paper && !on) Modifier.border(1.2.dp, C.ink.copy(alpha = 0.30f), RoundedCornerShape(1.dp))
+                else Modifier
+            )
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 7.dp),
     ) {
-        Text(label, fontSize = 12.sp,
-            color = if (on) androidx.compose.ui.graphics.Color.White else C.fg)
+        Text(
+            label, fontSize = 12.sp,
+            color = if (on) C.onAccent else C.fg,
+            fontWeight = if (C.palette.paper) FontWeight.Medium else FontWeight.Normal,
+        )
     }
 }

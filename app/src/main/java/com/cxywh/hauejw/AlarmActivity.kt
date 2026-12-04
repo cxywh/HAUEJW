@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,15 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,8 +40,8 @@ class AlarmActivity : ComponentActivity() {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
-        // 闹钟往往在清晨/夜里被拉起，进程可能刚起、C 还是默认亮色 —— 这里锁死暗色，不刺眼
-        C.palette = Palettes.dark
+        // 闹钟往往在清晨/夜里被拉起，进程可能刚起、C 还是默认肤色 —— 这里锁死纸墨夜，不刺眼
+        C.palette = Palettes.inkNight
 
         val name = intent.getStringExtra("name").orEmpty().ifBlank { "上课提醒" }
         val slot = intent.getStringExtra("slot").orEmpty()
@@ -71,21 +68,25 @@ private fun AlarmScreen(
     LaunchedEffect(Unit) { delay(90_000); onOk() }
 
     Box(Modifier.fillMaxSize().background(C.bg), contentAlignment = Alignment.Center) {
+        PaperBackdrop(Modifier.fillMaxSize())
         Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                if (lead > 0) "还有 $lead 分钟上课" else "该上课了",
-                fontSize = 20.sp, color = C.accent, fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SlashMark(6.dp, 18.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (lead > 0) "还有 $lead 分钟上课" else "该上课了",
+                    fontSize = 14.sp, color = C.fgSub, fontWeight = FontWeight.Medium, letterSpacing = 0.8.sp,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
             Text(
                 name,
-                fontSize = 30.sp, color = C.fg, fontWeight = FontWeight.Bold,
+                fontSize = 30.sp, color = C.fg, fontWeight = FontWeight.Black,
                 textAlign = TextAlign.Center, lineHeight = 38.sp,
             )
             Spacer(Modifier.height(22.dp))
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                    .background(C.card).padding(18.dp)
+                Modifier.fillMaxWidth().border(1.5.dp, C.ink).background(C.card).padding(18.dp)
             ) {
                 Column {
                     if (slot.isNotBlank()) InfoRow("节次", slot)
@@ -95,13 +96,7 @@ private fun AlarmScreen(
                 }
             }
             Spacer(Modifier.height(26.dp))
-            Button(
-                onClick = onOk,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = C.accent, contentColor = C.onAccent,
-                ),
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-            ) { Text("知道了", fontSize = 16.sp) }
+            InkButton("知道了", modifier = Modifier.fillMaxWidth(), onClick = onOk)
         }
     }
 }
