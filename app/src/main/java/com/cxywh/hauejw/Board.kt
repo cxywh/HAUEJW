@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -102,13 +103,8 @@ internal fun Root(prefs: Prefs) {
             if (prev != null) applyMain(prev, e0, refreshing = true) else screen = Screen.Loading
             val res = withContext(Dispatchers.IO) {
                 runCatching {
-                    // 会话过期时接口会回空/登录页：用本机加密存的密码补登一次再重试（密码不出设备）
-                    try {
-                        JwApi.fetchTimetable()
-                    } catch (e: Exception) {
-                        if (!relogin(ctx)) throw e
-                        JwApi.fetchTimetable()
-                    }
+                    // 会话过期时接口会回空/登录页：重探地址并补登一次再重试（密码不出设备）
+                    JwApi.withSession(ctx) { JwApi.fetchTimetable() }
                 }.onFailure { e -> Diag.record("MainActivity.refreshFrom", e) }
             }
             res.fold(
@@ -192,7 +188,7 @@ internal fun Root(prefs: Prefs) {
                             diag = "clickMenu 命中：${JwApi.countClickMenu(home)}\n" +
                                 "解析到菜单：${menus.size} 条\n" +
                                 menus.entries.joinToString("\n") { "${it.key}\t${it.value}" } +
-                                "\n--- clickMenu 原始三元组（功能号 | 地址 | 名称）---\n" +
+                                "\n--- clickMenu 原始三元组（功能名 | 地址 | 名称）---\n" +
                                 JwApi.rawMenuTriples(home).joinToString("\n") +
                                 "\n--- 页面里出现的 /jwglxt 地址（前 60 个）---\n" +
                                 JwApi.allPaths(home).take(60).joinToString("\n")
@@ -227,7 +223,7 @@ internal fun Root(prefs: Prefs) {
                             applyMain(
                                 tt, prefs.edits,
                                 notice = if (rememberPw && !pwSaved) "登录成功；但这台设备不支持安全保存密码，请勿勾选「记住密码」"
-                                else "登录成功，课表已保存到本机",
+                                else "登录成功，课表已保存到本地",
                                 ok = true,
                             )
                         },
@@ -264,10 +260,10 @@ internal fun Root(prefs: Prefs) {
             },
             onImport = { tt, warn ->
                 prefs.saveImported(tt)
-                // 导入的课表自带学期/周次时，本地修改按新课程重算，故清空
+                // 导入的课表自带学号、周次时，本地修改按新课程重算，故清空
                 prefs.clearEdits()
-                val extra = if (warn.isEmpty()) "" else "；${warn.size} 条提示：" + warn.first().take(40)
-                applyMain(tt, EditLayer.EMPTY, notice = "已导入 ${tt.courses.size} 节课程$extra", ok = true)
+                val extra = if (warn.isEmpty()) "" else "、${warn.size} 条提示：" + warn.first().take(40)
+                applyMain(tt, EditLayer.EMPTY, notice = "已导入 ${tt.courses.size} 节课" + extra, ok = true)
             },
             onUseServer = {
                 val srv = prefs.loadServer()
@@ -343,152 +339,172 @@ internal fun LoginScreen(
 
     val onAccent = C.onAccent
 
-    Column(
-        Modifier.fillMaxSize().background(C.screenBg).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.height(56.dp))
-        Text("教务助手", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = C.fg)
-        Spacer(Modifier.height(6.dp))
-        Text("河南工程学院 教务系统", fontSize = 13.sp, color = C.dim)
-        Spacer(Modifier.height(28.dp))
+    Box(Modifier.fillMaxSize().background(C.screenBg)) {
+        PaperBackdrop()
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(30.dp))
 
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.card).padding(18.dp)) {
-            OutlinedTextField(
-                value = user, onValueChange = { user = it.trim() }, label = { Text("学号") },
-                singleLine = true, modifier = Modifier.fillMaxWidth(), colors = appFieldColors(),
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = pw, onValueChange = { pw = it }, label = { Text("密码") },
-                singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(), colors = appFieldColors(),
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = remember, onCheckedChange = { remember = it })
-                Spacer(Modifier.width(8.dp))
-                Text("记住学号", fontSize = 13.sp, color = C.dim)
-            }
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
-                    checked = rememberPw,
-                    onCheckedChange = { on ->
-                        rememberPw = on
-                        if (!on) {
-SecretStore.forget(ctx, prefs.username)
-                        prefs.removeAccount(prefs.username)
-                        pw = ""
-                        pwNote = "已清除这个账号保存的密码"
-                        } else {
-                            pwNote = null
-                        }
-                    },
-                )
-                Spacer(Modifier.width(8.dp))
-                Column {
-                    Text("记住密码", fontSize = 13.sp, color = C.dim)
-                    Text(
-                        "AES 加密后存本机，密钥在系统密钥库，卸载或清数据即失效",
-                        fontSize = 10.sp, color = C.dim,
-                    )
-                }
-            }
-            pwNote?.let {
+            // 刊头：一行小字标注 + 大标题 + 一条墨线，像贴在墙上的课表抬头
+            Column(Modifier.fillMaxWidth()) {
+                Text("HAUEJW", style = T.label(11.sp, C.accent))
                 Spacer(Modifier.height(6.dp))
-                Text(it, fontSize = 11.sp, color = C.okFg)
+                Text("教务助手", style = T.title(33.sp))
+                Spacer(Modifier.height(5.dp))
+                Text("河南工程学院 · 教务系统", style = T.body(12.5.sp, C.fgSub))
             }
-            Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = {
-                    prefs.rememberUsername = remember
-                    prefs.username = if (remember) user else ""
-                    onLogin(user, pw, rememberPw)
-                },
-                enabled = !busy && user.isNotBlank() && pw.isNotBlank(),
-                colors = appButtonColors(),
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-            ) {
-                if (busy) {
-                    CircularProgressIndicator(color = onAccent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                }
-                Text(if (busy) "登录中…" else "登录", fontSize = 15.sp)
-            }
-            if (error != null) {
-                Spacer(Modifier.height(12.dp))
-                Text(error, color = C.danger, fontSize = 12.5.sp)
-            }
-        }
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier.fillMaxWidth().height(if (S.border > 0.dp) S.border else 1.dp)
+                    .background(C.ink),
+            )
+            Spacer(Modifier.height(18.dp))
 
-        if (savedAccounts.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Text("已记住的账号（点一下直接登录）", fontSize = 11.5.sp, color = C.dim)
-            Spacer(Modifier.height(8.dp))
-            savedAccounts.forEach { acc ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                        .clip(RoundedCornerShape(11.dp)).background(C.card)
-                        .clickable {
-                            val saved = SecretStore.load(ctx, acc)
-                            user = acc
-                            if (saved.isNullOrBlank()) {
-                                pw = ""
-                                pwNote = "这个账号没保存密码，请手动输入"
-                            } else {
-                                pw = saved
-                                prefs.rememberUsername = true
-                                prefs.username = acc
-                                onLogin(acc, saved, true)
-                            }
+            InkPanel(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("账号登录", style = T.head(16.sp))
+                        Spacer(Modifier.weight(1f))
+                        Text("SIGN IN", style = T.label(9.5.sp, C.dim))
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    InkField(user, { user = it.trim() }, "学号")
+                    Spacer(Modifier.height(10.dp))
+                    InkField(pw, { pw = it }, "密码", isPassword = true)
+                    Spacer(Modifier.height(14.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        InkSwitch(remember, { remember = it })
+                        Spacer(Modifier.width(10.dp))
+                        Text("记住学号", style = T.body(13.sp))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.Top) {
+                        InkSwitch(
+                            checked = rememberPw,
+                            onChange = { on ->
+                                rememberPw = on
+                                if (!on) {
+                                    SecretStore.forget(ctx, prefs.username)
+                                    prefs.removeAccount(prefs.username)
+                                    pw = ""
+                                    pwNote = "已清除这个账号保存的密码"
+                                } else {
+                                    pwNote = null
+                                }
+                            },
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("记住密码", style = T.body(13.sp))
+                            Text("AES 加密后存本机，密钥在系统密钥库，卸载或清数据即失效", style = T.note(10.sp))
                         }
-                        .padding(start = 14.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
+                    }
+                    pwNote?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(it, style = T.body(11.sp, C.okFg))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    InkButton(
+                        text = if (busy) "登录中…" else "登 录",
+                        loading = busy,
+                        enabled = !busy && user.isNotBlank() && pw.isNotBlank(),
+                    ) {
+                        prefs.rememberUsername = remember
+                        prefs.username = if (remember) user else ""
+                        onLogin(user, pw, rememberPw)
+                    }
+                    if (error != null) {
+                        Spacer(Modifier.height(12.dp))
+                        InkNote(error, color = C.danger)
+                    }
+                }
+            }
+
+            if (savedAccounts.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("已记住的账号", style = T.label(9.5.sp, C.dim))
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f).height(1.dp).background(C.ink.copy(alpha = 0.25f)))
+                    Spacer(Modifier.width(8.dp))
+                    Text("TAP TO LOGIN", style = T.label(9.sp, C.dim))
+                }
+                Spacer(Modifier.height(8.dp))
+                savedAccounts.forEach { acc ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                            .border(S.border, C.ink, RoundedCornerShape(S.corner))
+                            .background(C.card)
+                            .clickable {
+                                val saved = SecretStore.load(ctx, acc)
+                                user = acc
+                                if (saved.isNullOrBlank()) {
+                                    pw = ""
+                                    pwNote = "这个账号没保存密码，请手动输入"
+                                } else {
+                                    pw = saved
+                                    prefs.rememberUsername = true
+                                    prefs.username = acc
+                                    onLogin(acc, saved, true)
+                                }
+                            }
+                            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(acc, style = T.num(14.sp, C.fg), modifier = Modifier.weight(1f))
+                        Text(
+                            "×", fontSize = 17.sp, color = C.dim,
+                            modifier = Modifier
+                                .clickable {
+                                    SecretStore.forget(ctx, acc)
+                                    prefs.removeAccount(acc)
+                                    if (prefs.username == acc) { prefs.username = ""; prefs.rememberPassword = false }
+                                    savedAccounts = savedAccounts.filter { it != acc }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                TextButton(onClick = {
+                    SecretStore.clearAll(ctx)
+                    prefs.accounts = emptyList()
+                    savedAccounts = emptyList()
+                    prefs.rememberPassword = false
+                    pw = ""
+                    pwNote = "已清除全部账号记录"
+                }) { Text("清除全部账号记忆", style = T.body(12.sp, C.dim)) }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "账号密码与教务系统一致。密码经 RSA 加密后提交；\n勾选「记住密码」才在本机加密保存，随时可取消。",
+                style = T.note(11.sp), textAlign = TextAlign.Center,
+            )
+
+            if (imported != null) {
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    Modifier.fillMaxWidth()
+                        .border(S.border, C.ink, RoundedCornerShape(S.corner))
+                        .background(C.card)
+                        .clickable { onUseImported(imported) }
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(acc, fontSize = 13.5.sp, color = C.fg, modifier = Modifier.weight(1f))
-                    Text(
-                        "×", fontSize = 16.sp, color = C.dim,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                            .clickable {
-                                SecretStore.forget(ctx, acc)
-                                prefs.removeAccount(acc)
-                                if (prefs.username == acc) { prefs.username = ""; prefs.rememberPassword = false }
-                                savedAccounts = savedAccounts.filter { it != acc }
-                            }
-                            .padding(horizontal = 9.dp, vertical = 2.dp),
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("不登录也能看课表", style = T.body(13.sp, C.fg))
+                        Text("打开已导入的课表（${imported.courses.size} 节）", style = T.note(10.5.sp))
+                    }
+                        Text("›", style = T.head(15.sp, C.accent))
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            TextButton(onClick = {
-                SecretStore.clearAll(ctx)
-                prefs.accounts = emptyList()
-                savedAccounts = emptyList()
-                prefs.rememberPassword = false
-                pw = ""
-                pwNote = "已清除全部账号记忆"
-            }) { Text("清除全部账号记忆", color = C.dim, fontSize = 12.sp) }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onExit) { Text("退出", style = T.body(13.sp, C.dim)) }
         }
-
-        Spacer(Modifier.height(14.dp))
-        Text(
-            "账号密码与教务系统一致。密码经 RSA 加密后提交；\n勾选「记住密码」才在本机加密保存，随时可取消。",
-            fontSize = 11.5.sp, color = C.dim, textAlign = TextAlign.Center,
-        )
-
-        if (imported != null) {
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "不登录也能看课表：打开已导入的课表（${imported.courses.size} 节）",
-                fontSize = 13.sp, color = C.accent,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(C.card)
-                    .clickable { onUseImported(imported) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        TextButton(onClick = onExit) { Text("退出", color = C.dim, fontSize = 13.sp) }
     }
 }
 @Composable
@@ -516,6 +532,7 @@ internal sealed interface Pane {
     data object EchoEditor : Pane
     data object Widget : Pane
     data object Fee : Pane
+    data object Classrooms : Pane
     data class Detail(val course: Course) : Pane
     data class EditMenu(val course: Course) : Pane
     data class Rename(val course: Course) : Pane
@@ -574,6 +591,7 @@ internal fun BoardScreen(
         mutableStateOf(todayWeek ?: prefs.lastWeek.takeIf { it in 1..maxWeek } ?: 1)
     }
     var selectedDay by remember { mutableStateOf(todayDow) }
+    var tab by remember { mutableStateOf(Tab.Board) }
     var pane by remember { mutableStateOf<Pane?>(null) }
     var busyMsg by remember { mutableStateOf<String?>(null) }
     var localNotice by remember { mutableStateOf<String?>(null) }
@@ -622,7 +640,7 @@ internal fun BoardScreen(
         localNotice = if (ok) "已导出：${p.first}" else "导出失败，换个位置再试"
     }
 
-    // 图片导出单独一条通道：SAF 需要按 MIME 声明，PNG 不能走 text/plain
+    // 图片导出单独一条通道：SAF 需要按 MIME 声明，PNG 不能按 text/plain 存
     val createImg = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("image/png"),
     ) { uri ->
@@ -668,90 +686,182 @@ internal fun BoardScreen(
             }
     ) {
         Column(Modifier.fillMaxSize()) {
+            if (tab != Tab.Board) {
+                // 成绩 / 考试 / 我的 各自成一页；面板只留给"改一个东西就走"的设置项
+                Box(Modifier.weight(1f)) {
+                    when (tab) {
+                        Tab.Scores -> ScoresPane(onClose = { tab = Tab.Board }, page = true)
+                        Tab.Exams -> ExamsPane(onClose = { tab = Tab.Board }, page = true)
+                        else -> MePage(
+                            prefs = prefs,
+                            tt = tt,
+                            onOpen = { pane = it },
+                            onRefresh = onRefresh,
+                            onLogout = onLogout,
+                        )
+                    }
+                }
+            } else {
 
             // ── 标题栏 ──
-            Row(
-                Modifier.fillMaxWidth().background(C.card).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("课程表", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = C.fg)
-                        Spacer(Modifier.width(8.dp))
-                        Box(
-                            Modifier.clip(RoundedCornerShape(6.dp))
-                                .background(if (tt.source == Source.IMPORTED) C.warnBg else C.accentTint)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+            Column(Modifier.fillMaxWidth().background(C.card)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(
+                        start = if (C.palette.paper) 18.dp else 16.dp,
+                        end = if (C.palette.paper) 12.dp else 8.dp,
+                        top = 12.dp, bottom = 10.dp,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "课程表",
+                                style = if (C.palette.paper) T.title(23.sp)
+                                else TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = C.fg),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            if (C.palette.paper) {
+                                InkTag(
+                                    if (tt.source == Source.IMPORTED) "导入" else "教务",
+                                    if (tt.source == Source.IMPORTED) C.warnFg else C.accent,
+                                )
+                            } else {
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(6.dp))
+                                        .background(if (tt.source == Source.IMPORTED) C.warnBg else C.accentTint)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        if (tt.source == Source.IMPORTED) "导入" else "教务",
+                                        fontSize = 10.sp,
+                                        color = if (tt.source == Source.IMPORTED) C.warnFg else C.accent,
+                                    )
+                                }
+                            }
+                            if (refreshing) {
+                                Spacer(Modifier.width(8.dp))
+                                CircularProgressIndicator(color = C.accent, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
+                            }
+                        }
+                        Text(
+                            listOf(
+                                tt.term.title,
+                                tt.student.name.ifBlank { "" },
+                                tt.student.className.ifBlank { tt.student.id },
+                            ).filter { it.isNotBlank() }.joinToString(if (C.palette.paper) "·" else "　"),
+                            style = if (C.palette.paper) T.num(10.sp, C.fgSub)
+                            else TextStyle(fontSize = 11.sp, color = C.dim),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (C.palette.paper) {
+                        // 底部栏换成导航栏之后，更新课表挪到标题栏里，省得每次都要去「我的」页点
+                        Row(
+                            Modifier.border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
+                                .clickable(enabled = !refreshing) { onRefresh() }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
                             Text(
-                                if (tt.source == Source.IMPORTED) "导入" else "教务",
-                                fontSize = 10.sp,
-                                color = if (tt.source == Source.IMPORTED) C.warnFg else C.accent,
+                                if (refreshing) "更新中" else "更新",
+                                style = T.body(11.5.sp, if (refreshing) C.dim else C.fg),
                             )
                         }
-                        if (refreshing) {
-                            Spacer(Modifier.width(8.dp))
-                            CircularProgressIndicator(color = C.accent, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
-                        }
+                        Spacer(Modifier.width(7.dp))
+                        Row(
+                            Modifier.border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
+                                .clickable { pane = Pane.Accounts }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) { Text("切换", style = T.body(11.5.sp, C.fg)) }
+                    } else {
+                        Text(
+                            "更新", fontSize = 12.5.sp, color = C.accent,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.accentTint)
+                                .clickable { onRefresh() }
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "切换", fontSize = 12.5.sp, color = C.accent,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.accentTint)
+                                .clickable { pane = Pane.Accounts }
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                        )
                     }
-                    Text(
-                        listOf(
-                            tt.term.title,
-                            tt.student.name.ifBlank { "" },
-                            tt.student.className.ifBlank { tt.student.id },
-                            if (tt.source == Source.SERVER && prefs.timetableSavedAt > 0)
-                                "存于 " + tsText(prefs.timetableSavedAt) else "",
-                        ).filter { it.isNotBlank() }.joinToString("　"),
-                        fontSize = 11.sp, color = C.dim,
-                    )
                 }
-                Text(
-                    "切换", fontSize = 12.5.sp, color = C.accent,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.accentTint)
-                        .clickable { pane = Pane.Accounts }
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
-                )
+                if (C.palette.paper) Box(Modifier.fillMaxWidth().height(2.dp).background(C.ink))
             }
 
             // ── 周次栏 ──
-            Row(
-                Modifier.fillMaxWidth().background(C.card).padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Arrow("‹", enabled = week > 1) { week = (week - 1).coerceAtLeast(1); prefs.lastWeek = week }
-                Box(
-                    Modifier.padding(horizontal = 4.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { pane = Pane.Weeks }
-                        .padding(horizontal = 12.dp, vertical = 5.dp)
+            Column(Modifier.fillMaxWidth().background(if (C.palette.paper) C.bg else C.card)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("第 $week 周", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = C.fg)
-                        Spacer(Modifier.width(4.dp))
-                        Text("▾", fontSize = 11.sp, color = C.dim)
-                        if (week == todayWeek) {
-                            Spacer(Modifier.width(6.dp))
-                            Box(Modifier.clip(RoundedCornerShape(4.dp)).background(C.accent).padding(horizontal = 4.dp, vertical = 1.dp)) {
-                                Text("本周", fontSize = 9.sp, color = Color.White)
+                    Arrow("‹", enabled = week > 1) { week = (week - 1).coerceAtLeast(1); prefs.lastWeek = week }
+                    Box(
+                        Modifier.padding(horizontal = 4.dp)
+                            .then(
+                                if (C.palette.paper) Modifier
+                                else Modifier.clip(RoundedCornerShape(8.dp)),
+                            )
+                            .clickable { pane = Pane.Weeks }
+                            .padding(horizontal = if (C.palette.paper) 8.dp else 12.dp, vertical = 5.dp)
+                    ) {
+                        if (C.palette.paper) {
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text("第", style = T.body(11.sp, C.fgSub))
+                                Spacer(Modifier.width(3.dp))
+                                Text("$week", style = T.num(19.sp, C.fg))
+                                Spacer(Modifier.width(3.dp))
+                                Text("周", style = T.body(11.sp, C.fgSub))
+                                Spacer(Modifier.width(5.dp))
+                                Text("▾", fontSize = 9.sp, color = C.dim)
+                                if (week == todayWeek) {
+                                    Spacer(Modifier.width(7.dp))
+                                    InkTag("本周", C.accent)
+                                }
+                            }
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("第 $week 周", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = C.fg)
+                                Spacer(Modifier.width(4.dp))
+                                Text("周", fontSize = 11.sp, color = C.dim)
+                                if (week == todayWeek) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(Modifier.clip(RoundedCornerShape(4.dp)).background(C.accent).padding(horizontal = 4.dp, vertical = 1.dp)) {
+                                        Text("本周", fontSize = 9.sp, color = Color.White)
+                                    }
+                                }
                             }
                         }
                     }
-                }
-                Arrow("›", enabled = week < maxWeek) { week = (week + 1).coerceAtMost(maxWeek); prefs.lastWeek = week }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    weekRangeText(tt.term, week),
-                    fontSize = 11.5.sp, color = C.dim,
-                )
-                if (todayWeek != null && week != todayWeek) {
-                    Spacer(Modifier.width(8.dp))
+                    Arrow("›", enabled = week < maxWeek) { week = (week + 1).coerceAtMost(maxWeek); prefs.lastWeek = week }
+                    Spacer(Modifier.weight(1f))
                     Text(
-                        "回到本周", fontSize = 11.5.sp, color = C.accent,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(C.accentTint)
-                            .clickable { week = todayWeek; prefs.lastWeek = todayWeek }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        weekRangeText(tt.term, week),
+                        style = if (C.palette.paper) T.num(10.sp, C.fgSub)
+                        else TextStyle(fontSize = 11.5.sp, color = C.dim),
                     )
+                    if (todayWeek != null && week != todayWeek) {
+                        Spacer(Modifier.width(8.dp))
+                        if (C.palette.paper) {
+                            Row(
+                                Modifier.border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
+                                    .clickable { week = todayWeek; prefs.lastWeek = todayWeek }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            ) { Text("回本周", style = T.body(10.5.sp, C.fg)) }
+                        } else {
+                            Text(
+                                "回到本周", fontSize = 11.5.sp, color = C.accent,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(C.accentTint)
+                                    .clickable { week = todayWeek; prefs.lastWeek = todayWeek }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                 }
+                if (C.palette.paper) Box(Modifier.fillMaxWidth().height(1.5.dp).background(C.ink.copy(alpha = 0.85f)))
             }
 
             val shownNotice = localNotice ?: notice
@@ -790,7 +900,7 @@ internal fun BoardScreen(
                 }
                 if (!edits.isEmpty) {
                     Text(
-                        "本地有 ${edits.ops.size} 条修改（长按课程可继续编辑）",
+                        "本地修改 ${edits.ops.size} 条（长按课程可继续编辑）",
                         fontSize = 11.sp, color = C.warnFg,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
                     )
@@ -798,25 +908,27 @@ internal fun BoardScreen(
                 Spacer(Modifier.height(10.dp))
             }
 
-            // ── 底部栏 ──
-            Row(Modifier.fillMaxWidth().background(C.card).padding(vertical = 10.dp)) {
-                BottomItem("↻", "更新课表", Modifier.weight(1f)) { onRefresh() }
-                Divider()
-                BottomItem("＋", "导入/编辑", Modifier.weight(1f)) { pane = Pane.Import }
-                Divider()
-                BottomItem("≡", "常用功能", Modifier.weight(1f)) { pane = Pane.Tools }
+            // ── 底部导航 ──
             }
+
+            BottomNav(tab) { tab = it }
         }
 
         busyMsg?.let { msg ->
             Box(Modifier.fillMaxSize().background(Color(0x33000000)), contentAlignment = Alignment.Center) {
                 Column(
-                    Modifier.clip(RoundedCornerShape(12.dp)).background(C.card).padding(20.dp),
+                    Modifier
+                        .then(
+                            if (C.palette.paper) Modifier.border(2.dp, C.ink, RoundedCornerShape(2.dp))
+                            else Modifier.clip(RoundedCornerShape(12.dp)),
+                        )
+                        .background(C.card).padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     CircularProgressIndicator(color = C.accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.height(10.dp))
-                    Text(msg, fontSize = 13.sp, color = C.fg)
+                    if (C.palette.paper) Text(msg, style = T.body(13.sp, C.fg))
+                    else Text(msg, fontSize = 13.sp, color = C.fg)
                 }
             }
         }
@@ -839,8 +951,8 @@ internal fun BoardScreen(
                 onLogout = { pane = null; onLogout() },
                 onClose = { pane = null },
             )
-            is Pane.Scores -> ScoresPane { pane = null }
-            is Pane.Exams -> ExamsPane { pane = null }
+            is Pane.Scores -> ScoresPane(onClose = { pane = null })
+            is Pane.Exams -> ExamsPane(onClose = { pane = null })
             is Pane.Import -> ImportPane(
                 tt = tt, edits = edits,
                 week = week, maxWeek = maxWeek,
@@ -862,12 +974,18 @@ internal fun BoardScreen(
             is Pane.Remind -> RemindPane(prefs, tt) { pane = null }
             is Pane.AllCourses -> AllCoursesPane(tt) { pane = null }
             is Pane.Menus -> MenusPane(prefs.menus) { pane = null }
+            is Pane.Classrooms -> ClassroomPane(prefs, tt.term) { pane = null }
             is Pane.Theme -> ThemePane(
                 prefs,
                 onPick = { id ->
                     prefs.theme = id
-                    C.palette = C.byId(id)
+                    C.setTheme(id, parseAccent(prefs.accent))
                     // 小组件的颜色是渲染时现取的，得推它一把才会跟着换
+                    HaueWidget.refresh(ctx)
+                },
+                onAccent = { hex ->
+                    prefs.accent = hex
+                    C.setTheme(prefs.theme, parseAccent(hex))
                     HaueWidget.refresh(ctx)
                 },
                 onClose = { pane = null },
@@ -935,56 +1053,98 @@ internal fun DayHeader(
     term: Term, week: Int, selectedDay: Int, todayWeek: Int?, todayDow: Int,
     dayW: Dp, hScroll: androidx.compose.foundation.ScrollState, onSelect: (Int) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().background(C.card).horizontalScroll(hScroll)) {
-        Box(Modifier.width(GridMetrics.leftWidth).height(44.dp))
-        for (d in 1..7) {
-            val date = WeekUtils.dateOf(term, week, d)
-            val prev = if (d > 1) WeekUtils.dateOf(term, week, d - 1) else null
-            val isSelected = d == selectedDay
-            val isToday = week == todayWeek && d == todayDow
-            // 跨月提示：每周一显示月份；月份发生变化的那天也显示
-            val monthTag = when {
-                date == null -> ""
-                d == 1 -> "${date.monthValue}月"
-                prev != null && prev.monthValue != date.monthValue -> "${date.monthValue}月"
-                else -> ""
-            }
-            Column(
-                Modifier.width(dayW).height(44.dp)
-                    .padding(horizontal = 2.dp, vertical = 2.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (isSelected) C.accentTint else Color.Transparent)
-                    .clickable { onSelect(d) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        WeekUtils.WEEK_LABELS[d - 1].removePrefix("周"),
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isSelected) C.accent else C.dim,
-                    )
-                    if (monthTag.isNotEmpty()) {
-                        Spacer(Modifier.width(2.dp))
-                        Text(monthTag, fontSize = 8.5.sp, color = C.dim)
-                    }
+    val paper = C.palette.paper
+    Column(Modifier.fillMaxWidth().background(C.card)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(hScroll)) {
+            Box(Modifier.width(GridMetrics.leftWidth).height(if (paper) 48.dp else 44.dp))
+            for (d in 1..7) {
+                val date = WeekUtils.dateOf(term, week, d)
+                val prev = if (d > 1) WeekUtils.dateOf(term, week, d - 1) else null
+                val isSelected = d == selectedDay
+                val isToday = week == todayWeek && d == todayDow
+                // 跨月提示：每周一显示月份；月份发生变化的那天也显示
+                val monthTag = when {
+                    date == null -> ""
+                    d == 1 -> "${date.monthValue}月"
+                    prev != null && prev.monthValue != date.monthValue -> "${date.monthValue}月"
+                    else -> ""
                 }
-                Spacer(Modifier.height(2.dp))
-                Box(
-                    Modifier.size(22.dp).clip(RoundedCornerShape(50))
-                        .background(if (isToday) C.accent else Color.Transparent),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        date?.dayOfMonth?.toString() ?: "--",
-                        fontSize = 12.5.sp,
-                        fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isToday) Color.White else C.fg,
-                    )
+                if (paper) {
+                    // 纸墨：竖排 一/二、窄体数字、今天用朱红实心块，选中用一根下划线
+                    Column(
+                        Modifier.width(dayW).height(48.dp).clickable { onSelect(d) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                WeekUtils.WEEK_LABELS[d - 1].removePrefix("周"),
+                                fontSize = 10.sp,
+                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected || isToday) C.accent else C.dim,
+                            )
+                            if (monthTag.isNotEmpty()) {
+                                Spacer(Modifier.width(2.dp))
+                                Text(monthTag, fontSize = 8.sp, color = C.dim)
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        if (isToday) {
+                            Box(Modifier.size(21.dp).background(C.accent), contentAlignment = Alignment.Center) {
+                                Text(date?.dayOfMonth?.toString() ?: "--", style = T.num(12.5.sp, C.onAccent))
+                            }
+                        } else {
+                            Text(
+                                date?.dayOfMonth?.toString() ?: "--",
+                                style = T.num(13.sp, if (isSelected) C.accent else C.fg),
+                            )
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Box(
+                            Modifier.width(if (isSelected) 16.dp else 0.dp).height(2.dp)
+                                .background(if (isSelected) C.accent else Color.Transparent),
+                        )
+                    }
+                } else {
+                    Column(
+                        Modifier.width(dayW).height(44.dp)
+                            .padding(horizontal = 2.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSelected) C.accentTint else Color.Transparent)
+                            .clickable { onSelect(d) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                WeekUtils.WEEK_LABELS[d - 1].removePrefix("周"),
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) C.accent else C.dim,
+                            )
+                            if (monthTag.isNotEmpty()) {
+                                Spacer(Modifier.width(2.dp))
+                                Text(monthTag, fontSize = 8.5.sp, color = C.dim)
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Box(
+                            Modifier.size(22.dp).clip(RoundedCornerShape(50))
+                                .background(if (isToday) C.accent else Color.Transparent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                date?.dayOfMonth?.toString() ?: "--",
+                                fontSize = 12.5.sp,
+                                fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isToday) Color.White else C.fg,
+                            )
+                        }
+                    }
                 }
             }
         }
+        if (paper) Box(Modifier.fillMaxWidth().height(1.5.dp).background(C.ink.copy(alpha = 0.85f)))
     }
 }
 @Composable
@@ -996,6 +1156,7 @@ internal fun Grid(
     val gridH = GridMetrics.slot * Slots.COUNT
     val isTodayCol = week == todayWeek
     val nowSlot = if (isTodayCol) Slots.nowSlot(now.toLocalTime()) else null
+    val paper = C.palette.paper
 
     Row(Modifier.fillMaxWidth().horizontalScroll(hScroll)) {
         // 左侧节次 + 时间（「中」「晚」标记画在这一列，正好落在节次之间的空档里）
@@ -1007,10 +1168,18 @@ internal fun Grid(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Text("${s.index}", fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                            color = if (nowSlot == s.index && isTodayCol) C.accent else C.fg)
-                        Text(s.begin, fontSize = 8.5.sp, color = C.dim)
-                        Text(s.end, fontSize = 8.5.sp, color = C.dim)
+                        if (paper) {
+                            Text(
+                                "${s.index}", style = T.num(13.sp, if (nowSlot == s.index && isTodayCol) C.accent else C.fg),
+                            )
+                            Text(s.begin, style = T.num(7.5.sp, C.dim))
+                            Text(s.end, style = T.num(7.5.sp, C.dim))
+                        } else {
+                            Text("${s.index}", fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                                color = if (nowSlot == s.index && isTodayCol) C.accent else C.fg)
+                            Text(s.begin, fontSize = 8.5.sp, color = C.dim)
+                            Text(s.end, fontSize = 8.5.sp, color = C.dim)
+                        }
                     }
                 }
             }
@@ -1020,11 +1189,15 @@ internal fun Grid(
                     Modifier
                         .offset(x = 6.dp, y = GridMetrics.slot * after - 7.dp)
                         .size(32.dp, 14.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(col.copy(alpha = 0.16f)),
+                        .clip(RoundedCornerShape(if (paper) 1.dp else 4.dp))
+                        .background(if (paper) col else col.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, fontSize = 9.5.sp, color = col, fontWeight = FontWeight.Medium)
+                    Text(
+                        label, fontSize = 9.5.sp,
+                        color = if (paper) Color(0xFFFFFCF2) else col,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
         }
@@ -1045,11 +1218,13 @@ internal fun Grid(
                 // 0.5~1dp，到第 4/8 节就和「中」「晚」标记、课程卡片边缘错开（视觉上不平齐）。
                 for (i in 1 until Slots.COUNT) {
                     val strong = i == 4 || i == 8
-                    val h = if (strong) 1.dp else 0.5.dp
+                    val h = if (strong) (if (paper) 1.5.dp else 1.dp) else 0.5.dp
                     Box(
                         Modifier.offset(y = GridMetrics.slot * i - h / 2)
                             .fillMaxWidth().height(h)
-                            .background(if (strong) C.lineStrong else C.line)
+                            .background(
+                                if (strong) (if (paper) C.ink.copy(alpha = 0.42f) else C.lineStrong) else C.line,
+                            )
                     )
                 }
                 // 「中」在 4、5 节之间，「晚」在 8、9 节之间。
@@ -1057,8 +1232,8 @@ internal fun Grid(
                 listOf(4 to C.noon, 8 to C.night).forEach { (after, col) ->
                     Box(
                         Modifier.offset(y = GridMetrics.slot * after - 1.dp)
-                            .fillMaxWidth().height(2.dp)
-                            .background(col.copy(alpha = 0.55f))
+                            .fillMaxWidth().height(if (paper) 2.5.dp else 2.dp)
+                            .background(if (paper) col else col.copy(alpha = 0.55f))
                     )
                 }
                 // 当前时间指示线
@@ -1072,69 +1247,125 @@ internal fun Grid(
                 tt.coursesOf(week, d).forEach { c ->
                     val start = (c.startSlot - 1).coerceIn(0, Slots.COUNT - 1)
                     val span = c.slotSpan.coerceAtMost(Slots.COUNT - start)
-                    // 卡片：渐变底 + 柔和投影 + 12dp 圆角，文字分三层（课名/教室/教师）
+                    // 卡片：纸墨=纸面 + 墨线 + 色条 + 硬阴影；经典=渐变色 + 柔和投影
                     val (fillA, fillB) = CourseColors.fillColors(c.name)
                     val (barA, barB) = CourseColors.barColors(c.name)
                     val inkCol = CourseColors.ink(c.name)
-                    Box(
-                        Modifier
-                            .padding(horizontal = 2.5.dp)
-                            .offset(y = GridMetrics.slot * start)
-                            .height(GridMetrics.slot * span - 4.dp)
-                            .fillMaxWidth()
-                            .shadow(2.5.dp, RoundedCornerShape(12.dp), clip = false)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Brush.linearGradient(listOf(fillA, fillB)))
-                            // 暗色底下「深色相卡片 + 深底」会糊在一起，用极淡描边保证分离
-                            .then(
-                                if (C.palette.dark)
-                                    Modifier.border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(12.dp))
-                                else Modifier
-                            )
-                            .pointerInput(c.occKey) {
-                                detectTapGestures(onTap = { onTap(c) }, onLongPress = { onLong(c) })
+                    val maxLines = if (paper) {
+                        // 纸墨版字号收了一档（9.5sp），同样的高度能多塞一行，长课名少截一点
+                        if (span >= 4) 6 else if (span >= 3) 5 else if (span >= 2) 4 else 2
+                    } else if (span >= 4) 4 else if (span >= 2) 3 else 2
+                    if (paper) {
+                        Box(
+                            Modifier.padding(horizontal = 2.dp).offset(y = GridMetrics.slot * start)
+                                .height(GridMetrics.slot * span - 3.dp).fillMaxWidth(),
+                        ) {
+                            // 右下角硬阴影：预留 2dp 位置，不然会压到隔壁
+                            Box(Modifier.fillMaxSize().padding(end = 2.dp, bottom = 2.dp)) {
+                                Box(Modifier.matchParentSize().offset(2.dp, 2.dp).background(C.shadow))
+                                Row(
+                                    Modifier.fillMaxSize().clip(RoundedCornerShape(1.dp))
+                                        .background(fillA)
+                                        .border(1.5.dp, C.ink, RoundedCornerShape(1.dp))
+                                        .pointerInput(c.occKey) {
+                                            detectTapGestures(onTap = { onTap(c) }, onLongPress = { onLong(c) })
+                                        },
+                                ) {
+                                    Box(Modifier.width(3.dp).fillMaxHeight().background(barA))
+                                    Column(Modifier.padding(start = 4.dp, end = 2.dp, top = 3.5.dp, bottom = 3.dp)) {
+                                        Text(
+                                            c.name,
+                                            fontSize = 9.5.sp, lineHeight = 11.sp,
+                                            letterSpacing = (-0.2).sp,
+                                            fontWeight = FontWeight.Bold, color = inkCol,
+                                            maxLines = maxLines,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (c.room.isNotBlank()) {
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                c.room,
+                                                fontSize = 8.sp, lineHeight = 9.5.sp, fontWeight = FontWeight.Medium,
+                                                color = inkCol.copy(alpha = 0.74f),
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (span >= 2 && c.teacher.isNotBlank()) {
+                                            Spacer(Modifier.height(1.dp))
+                                            Text(
+                                                c.teacher,
+                                                fontSize = 7.5.sp, lineHeight = 9.sp, color = inkCol.copy(alpha = 0.62f),
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                    ) {
-                        Row(Modifier.fillMaxSize()) {
-                            Box(
-                                Modifier.width(4.dp).fillMaxHeight()
-                                    .background(Brush.verticalGradient(listOf(barA, barB)))
-                            )
-                            Column(Modifier.padding(start = 6.dp, end = 5.dp, top = 5.dp, bottom = 4.dp)) {
-                                Text(
-                                    c.name,
-                                    fontSize = 11.sp, lineHeight = 13.sp,
-                                    fontWeight = FontWeight.Bold, color = inkCol,
-                                    // 窄列（7 天分屏后每列约 50dp）字少，所以短跨节也给 3 行，
-                                    // 否则长课名只剩两三个字就被省略号切掉
-                                    maxLines = if (span >= 4) 4 else if (span >= 2) 3 else 2,
-                                    overflow = TextOverflow.Ellipsis,
+                        }
+                    } else {
+                        Box(
+                            Modifier
+                                .padding(horizontal = 2.5.dp)
+                                .offset(y = GridMetrics.slot * start)
+                                .height(GridMetrics.slot * span - 4.dp)
+                                .fillMaxWidth()
+                                .shadow(2.5.dp, RoundedCornerShape(12.dp), clip = false)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Brush.linearGradient(listOf(fillA, fillB)))
+                                // 暗色底下「深色相卡片 + 深底」会糊在一起，用极淡描边保证分开
+                                .then(
+                                    if (C.palette.dark)
+                                        Modifier.border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(12.dp))
+                                    else Modifier
                                 )
-                                if (c.room.isNotBlank()) {
-                                    Spacer(Modifier.height(3.dp))
+                                .pointerInput(c.occKey) {
+                                    detectTapGestures(onTap = { onTap(c) }, onLongPress = { onLong(c) })
+                                }
+                        ) {
+                            Row(Modifier.fillMaxSize()) {
+                                Box(
+                                    Modifier.width(4.dp).fillMaxHeight()
+                                        .background(Brush.verticalGradient(listOf(barA, barB)))
+                                )
+                                Column(Modifier.padding(start = 6.dp, end = 5.dp, top = 5.dp, bottom = 4.dp)) {
                                     Text(
-                                        c.room,
-                                        fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium,
-                                        color = inkCol.copy(alpha = 0.72f),
-                                        // 教室号必须单行：拆成「7B40 / 1」比截断更难读
-                                        maxLines = 1,
+                                        c.name,
+                                        fontSize = 11.sp, lineHeight = 13.sp,
+                                        fontWeight = FontWeight.Bold, color = inkCol,
+                                        // 窄列（7 天分屏后每列约 50dp）字少，所以短跨节也给 3 行，
+                                        // 否则长课名只剩两三个字就被省略号切掉
+                                        maxLines = maxLines,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                }
-                                if (span >= 2 && c.teacher.isNotBlank()) {
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        c.teacher,
-                                        fontSize = 8.5.sp, lineHeight = 10.sp, color = inkCol.copy(alpha = 0.62f),
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    )
+                                    if (c.room.isNotBlank()) {
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            c.room,
+                                            fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium,
+                                            color = inkCol.copy(alpha = 0.72f),
+                                            // 教室号必须单行：拆成「9B40 / 1」比截断更难读
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (span >= 2 && c.teacher.isNotBlank()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            c.teacher,
+                                            fontSize = 8.5.sp, lineHeight = 10.sp, color = inkCol.copy(alpha = 0.62f),
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-            Box(Modifier.width(0.5.dp).height(gridH).background(C.line))
+            Box(
+                Modifier.width(if (paper) 1.dp else 0.5.dp).height(gridH)
+                    .background(if (paper) C.ink.copy(alpha = 0.22f) else C.line),
+            )
         }
     }
 }
@@ -1142,17 +1373,27 @@ internal fun Grid(
 internal fun PracticeRow(tt: Timetable, week: Int, onTap: (Course) -> Unit) {
     val list = tt.practicesOf(week)
     if (list.isEmpty()) return
+    val paper = C.palette.paper
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         list.forEach { c ->
             Column(
                 Modifier.fillMaxWidth().padding(bottom = 6.dp)
-                    .clip(RoundedCornerShape(8.dp)).background(C.warnBg)
+                    .then(
+                        if (paper) Modifier
+                            .clip(RoundedCornerShape(1.dp)).background(C.card)
+                            .border(1.5.dp, C.warnFg, RoundedCornerShape(1.dp))
+                        else Modifier.clip(RoundedCornerShape(8.dp)).background(C.warnBg)
+                    )
                     .clickable { onTap(c) }.padding(10.dp)
             ) {
-                Text("集中实践：${c.name}", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.warnFg)
+                Text(
+                    "集中实践·${c.name}",
+                    fontSize = if (paper) 12.sp else 13.sp,
+                    fontWeight = FontWeight.Bold, color = if (paper) C.fg else C.warnFg,
+                )
                 Text(
                     listOf(c.teacher, c.weekText).filter { it.isNotBlank() }.joinToString("　"),
-                    fontSize = 11.sp, color = C.warnFg,
+                    fontSize = 11.sp, color = if (paper) C.fgSub else C.warnFg,
                 )
             }
         }
@@ -1160,10 +1401,15 @@ internal fun PracticeRow(tt: Timetable, week: Int, onTap: (Course) -> Unit) {
 }
 @Composable
 internal fun Divider() {
-    Box(Modifier.width(0.5.dp).height(28.dp).background(C.line))
+    val paper = C.palette.paper
+    Box(
+        Modifier.width(if (paper) 1.5.dp else 0.5.dp).height(if (paper) 22.dp else 28.dp)
+            .background(if (paper) C.ink.copy(alpha = 0.35f) else C.line),
+    )
 }
 @Composable
 internal fun BottomItem(icon: String, label: String, modifier: Modifier, onClick: () -> Unit) {
+    val paper = C.palette.paper
     Row(
         modifier.clickable { onClick() }.padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.Center,
@@ -1171,6 +1417,6 @@ internal fun BottomItem(icon: String, label: String, modifier: Modifier, onClick
     ) {
         Text(icon, fontSize = 14.sp, color = C.accent)
         Spacer(Modifier.width(5.dp))
-        Text(label, fontSize = 13.sp, color = C.fg)
+        if (paper) Text(label, style = T.body(12.sp, C.fg)) else Text(label, fontSize = 13.sp, color = C.fg)
     }
 }

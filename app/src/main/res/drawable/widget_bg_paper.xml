@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  纸墨皮肤的桌面卡片：米色纸面 + 墨线描边 + 右下角硬阴影。
+  RemoteViews 里没法画 Compose 那种偏移阴影，所以用 layer-list 铺两层：
+  底层是整体偏移 2dp 的墨色方块，顶层是纸面 + 描边，两者错开的角就是硬阴影。
+  颜色对齐 Palettes.ink（card=#F9F5E9、ink=#1C150D）。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:left="2dp" android:top="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#1C150D" />
+            <corners android:radius="2dp" />
+        </shape>
+    </item>
+    <item android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#F9F5E9" />
+            <stroke android:width="1.5dp" android:color="#1C150D" />
+            <corners android:radius="2dp" />
+        </shape>
+    </item>
+</layer-list>

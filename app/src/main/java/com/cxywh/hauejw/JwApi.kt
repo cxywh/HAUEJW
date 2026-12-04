@@ -1,5 +1,6 @@
 package com.cxywh.hauejw
 
+import android.content.Context
 import android.util.Base64
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -30,8 +31,67 @@ import javax.crypto.Cipher
  */
 object JwApi {
 
-    const val HOST = "124.system.haue.edu.cn"
-    const val BASE = "http://$HOST"
+    /**
+     * 教务系统的地址换过：老的 http://124.system.haue.edu.cn/jwglxt/ 已经关停，
+     * 现在同一套系统在 www.system.haue.edu.cn 的三个端口上都跑着（学校自己也没说哪个是主用）。
+     * 所以不写死一个，[probeBase] 按顺序探活，谁先回带登录表单的页面就用谁。
+     */
+    val HOSTS = listOf(
+        "www.system.haue.edu.cn:38025",   // 实测手机上最先连通，先试
+        "www.system.haue.edu.cn:38006",
+        "www.system.haue.edu.cn:38024",
+    )
+
+    /** 探活结果；空串 = 还没探过（此时用第一个候选，让首屏不至于因为没探过就报错） */
+    @Volatile
+    private var liveBase: String = ""
+
+    /** 当前实际使用的站点根地址，带端口、不带 /jwglxt */
+    val BASE: String get() = liveBase.ifBlank { "http://${HOSTS[0]}" }
+
+    /**
+     * 给没走 login/课表刷新那套流程的调用方（比如「空闲教室」）用：
+     * 保证 BASE 是探过的真实地址，而不是"第一个候选"。
+     * force = true 时无视缓存重探一遍，用于"连上了但连不动"的重试。
+     */
+    fun ensureBase(force: Boolean = false): String {
+        if (force) liveBase = ""
+        if (liveBase.isBlank()) probeBase()
+        return BASE
+    }
+
+    /** 上次探到的可用地址（由 Activity 从 Prefs 灌进来，探活时优先试它，省一轮失败请求） */
+    @Volatile
+    var savedBase: String = ""
+
+    /** 探到可用地址后回调，Activity 用它把结果存回 Prefs */
+    var onBaseResolved: ((String) -> Unit)? = null
+
+    /**
+     * 依次探地址，第一个能拿到 csrftoken 的留下。
+     * 上次成功过的先试；三个候选都不通才抛异常——这时是真的没网/系统挂了，而不是"我们连错地方"。
+     */
+    private fun probeBase(): String {
+        val candidates = (listOf(savedBase) + HOSTS.map { "http://$it" })
+            .filter { it.isNotBlank() }
+            .distinct()
+        var lastError: Exception? = null
+        for (b in candidates) {
+            val page = quickGet("$b/jwglxt/xtgl/login_slogin.html")
+            if (page != null && page.contains("csrftoken")) {
+                liveBase = b
+                savedBase = b
+                onBaseResolved?.invoke(b)
+                return b
+            }
+            Diag.record("JwApi.probe", RuntimeException("不通：$b"))
+            lastError = lastError ?: RuntimeException("$b 没有返回登录页")
+        }
+        throw LoginException(
+            "教务系统三个地址都连不上（38006 / 38024 / 38025），" +
+                (lastError?.let { "最后一次是：${it.message}" } ?: "页面里没有找到登录表单")
+        )
+    }
     private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
 
     private val cookieManager = CookieManager().apply { setCookiePolicy(CookiePolicy.ACCEPT_ALL) }
@@ -81,6 +141,25 @@ object JwApi {
             body
         }
 
+    /**
+     * 探活用的小号 GET：连接 4 秒、读 6 秒就放弃。
+     * 主通道的 15/30 秒是给正常请求留的余量，但三个候选地址里有两个可能是不通的，
+     * 拿主通道去逐个试，用户要在登录按钮上干等一分钟。
+     */
+    private fun quickGet(url: String): String? = try {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.requestMethod = "GET"
+        c.connectTimeout = 4_000
+        c.readTimeout = 6_000
+        c.setRequestProperty("User-Agent", UA)
+        c.connect()
+        val body = readBody(c)
+        c.disconnect()
+        body
+    } catch (e: Exception) {
+        null
+    }
+
     fun post(url: String, form: Map<String, String>, referer: String? = null, ajax: Boolean = false): String {
         val payload = form.entries.joinToString("&") {
             "${URLEncoder.encode(it.key, "UTF-8")}=${URLEncoder.encode(it.value, "UTF-8")}"
@@ -122,14 +201,17 @@ object JwApi {
     class LoginException(message: String) : Exception(message)
 
     fun login(username: String, password: String): String {
+        // 0) 先确定今天哪个地址通
+        val base = probeBase()
+
         // 1) 登录页：csrftoken + 隐藏字段
-        val page = get("$BASE/jwglxt/xtgl/login_slogin.html")
+        val page = get("$base/jwglxt/xtgl/login_slogin.html")
         val csrf = Regex("name=\"csrftoken\"\\s+value=\"([^\"]+)\"").find(page)?.groupValues?.get(1)
             ?: throw LoginException("取不到登录令牌（csrftoken），可能网络异常或页面结构变化")
         val hidden = parseInputs(page)
 
         // 2) 公钥
-        val pkBody = get("$BASE/jwglxt/xtgl/login_getPublicKey.html?time=${System.currentTimeMillis()}")
+        val pkBody = get("$base/jwglxt/xtgl/login_getPublicKey.html?time=${System.currentTimeMillis()}")
         val pk = try {
             JSONObject(pkBody)
         } catch (e: Exception) {
@@ -145,11 +227,13 @@ object JwApi {
             "language" to "zh_CN",
             "ydType" to "",
         )
-        for (k in listOf(
-            "yzcskz", "mmsfjm", "mmsrddcshkzfs", "dlsbsdsj", "dlmmsfknt", "xxdm",
-            "userPolicyOn", "dxsyrz", "sfxswechatlogin", "sfzywqh", "scene_id"
-        )) form[k] = hidden[k] ?: ""
-        val resp = post("$BASE/jwglxt/xtgl/login_slogin.html", form, "$BASE/jwglxt/xtgl/login_slogin.html")
+        // 隐藏字段整体照搬（浏览器就是原样回填的）。新版登录页多了
+        // dlsfbxyzm、ydappsfbldlzt、authJwglxtLoginURL 等字段，写死白名单会漏。
+        for ((k, v) in hidden) {
+            if (k == "csrftoken" || k == "yhm" || k == "mm") continue
+            form[k] = v
+        }
+        val resp = post("$base/jwglxt/xtgl/login_slogin.html", form, "$base/jwglxt/xtgl/login_slogin.html")
 
         // 4) 校验
         Regex("用户名或密码不正确").find(resp)?.let { throw LoginException("用户名或密码不正确") }
@@ -158,7 +242,7 @@ object JwApi {
                 throw LoginException("需要输入验证码（连续失败后由系统触发，请先在电脑浏览器登录一次）")
             }
         }
-        val home = get("$BASE/jwglxt/xtgl/index_initMenu.html?jsdm=xs")
+        val home = get("$base/jwglxt/xtgl/index_initMenu.html?jsdm=xs")
         if (home.contains("login_slogin")) throw LoginException("登录未成功，会话无效")
         return home
     }
@@ -176,10 +260,16 @@ object JwApi {
     /** 提取页面里所有 <input> 的 name → value */
     fun parseInputs(html: String): Map<String, String> {
         val out = LinkedHashMap<String, String>()
+        val nameRe = Regex("name=\"([^\"]*)\"")
+        // 两种写法都要认：value="1"（常见）和 JSP 直接吐出来的 value= 1（不带引号，新登录页就是这样）
+        val quoted = Regex("value=\"([^\"]*)\"")
+        val bare = Regex("value=\\s*([^\\s\">]+)")
         for (tag in Regex("<input\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(html)) {
             val t = tag.value
-            val name = Regex("name=\"([^\"]*)\"").find(t)?.groupValues?.get(1) ?: continue
-            val value = Regex("value=\"([^\"]*)\"").find(t)?.groupValues?.get(1) ?: ""
+            val name = nameRe.find(t)?.groupValues?.get(1) ?: continue
+            val value = quoted.find(t)?.groupValues?.get(1)
+                ?: bare.find(t)?.groupValues?.get(1)
+                ?: ""
             out.putIfAbsent(name, value)
         }
         return out
@@ -187,7 +277,7 @@ object JwApi {
 
     // ───────────────────────── 课表 ─────────────────────────
 
-    const val KB_URL = "$BASE/jwglxt/kbcx/xskbcx_cxXsgrkb.html"
+    val KB_URL: String get() = "$BASE/jwglxt/kbcx/xskbcx_cxXsgrkb.html"
 
     /** 校历：从首页区域块解析「2026-2027学年 1 学期（2026-08-31 至 2027-01-10）」 */
     fun fetchCalendar(): Term? {
@@ -333,6 +423,44 @@ object JwApi {
 
     // ───────────────────────── 会话 ─────────────────────────
 
+    /**
+     * 会话过期时用本机加密存的学号+密码补登一次。
+     * 密码只在本机解密、只发往学校服务器，不出设备、不进日志。
+     */
+    private fun relogin(ctx: Context): Boolean = try {
+        val user = Prefs(ctx).username
+        val pass = SecretStore.load(ctx, user)
+        if (user.isBlank() || pass.isNullOrBlank()) {
+            false
+        } else {
+            login(user, pass)
+            true
+        }
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * 带会话的请求：先保证 BASE 是探过的真地址，失败就重探地址 + 补登一次再试一遍。
+     *
+     * 「空闲教室」这类不走登录/课表刷新流程的接口都包在这里，面板里就不用各写一遍
+     * 「ensureBase → 失败重探 → relogin → 再试一次」，将来加新接口也只管写业务请求。
+     *
+     * 开头的探活失败不提前抛：先让请求自己失败，调用方拿到的错误更贴近实际
+     * （断网就是 ConnectException，而不是"三个地址都连不上"）。
+     */
+    suspend fun <T> withSession(ctx: Context, block: suspend () -> T): T {
+        runCatching { ensureBase() }.onFailure { Diag.record("JwApi.withSession.probe", it) }
+        return try {
+            block()
+        } catch (e: Exception) {
+            Diag.record("JwApi.withSession.retry", e)
+            runCatching { ensureBase(force = true) }
+            if (!relogin(ctx)) throw e
+            block()
+        }
+    }
+
     /** 当前会话的 Cookie 串；自检用它判断「是否已持有会话」 */
     fun cookieHeader(): String? {
         val cookies = cookieManager.cookieStore.get(java.net.URI.create(BASE)) ?: return null
@@ -446,7 +574,18 @@ object JwApi {
     fun selfCheck(): List<CheckItem> {
         val out = mutableListOf<CheckItem>()
 
+        // 先报地址：学校换过一次域名，出问题时第一个要确认的就是"连的是哪台"
         var t0 = System.currentTimeMillis()
+        val probed = runCatching { probeBase() }
+        out += probed.fold(
+            onSuccess = { b ->
+                val ms = System.currentTimeMillis() - t0
+                CheckItem("站点地址", true, "$b（${ms}ms）")
+            },
+            onFailure = { e -> CheckItem("站点地址", false, e.message ?: "三个地址都不通") },
+        )
+
+        t0 = System.currentTimeMillis()
         val page = runCatching { get("$BASE/jwglxt/xtgl/login_slogin.html") }.onFailure { e -> Diag.record("JwApi.selfCheck", e) }
         out += page.fold(
             onSuccess = { p ->
