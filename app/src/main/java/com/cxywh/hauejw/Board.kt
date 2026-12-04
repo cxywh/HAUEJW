@@ -707,8 +707,12 @@ internal fun BoardScreen(
 
             // ── 公告：只在打开应用后可见，关掉一次就不再来 ──
             val banner = remember { mutableStateOf<Notice?>(null) }
-            LaunchedEffect(Unit) {
-                if (prefs.noticesOff) return@LaunchedEffect
+            // 键挂 pane：面板关掉后会重新算一次，这样在「关于」里把公告关掉，
+            // 回到课表时横幅立刻消失，不用重启应用。
+            LaunchedEffect(pane) {
+                if (pane != null) return@LaunchedEffect
+                if (prefs.noticesOff) { banner.value = null; return@LaunchedEffect }
+                if (banner.value != null) return@LaunchedEffect
                 val got = withContext(Dispatchers.IO) { runCatching { Site.notices() } }.getOrNull()
                     ?: return@LaunchedEffect
                 val seen = prefs.noticesSeen
