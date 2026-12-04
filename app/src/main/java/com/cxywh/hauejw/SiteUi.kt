@@ -130,6 +130,9 @@ internal fun AboutPane(
     var checkMsg by remember { mutableStateOf("") }
     val notices = remember { mutableStateOf<List<Notice>>(emptyList()) }
     var noticesHint by remember { mutableStateOf("") }
+    // SharedPreferences 的读写不是 Compose 状态，直接读 prefs.noticesOff 不会触发重组，
+    // 这里用一份本地 state 跟它同步，开关才能立刻反映。
+    var noticesOn by remember { mutableStateOf(!prefs.noticesOff) }
 
     val version = remember { Site.versionName(ctx) }
     val code = remember { Site.versionCode(ctx) }
@@ -214,7 +217,7 @@ internal fun AboutPane(
                         style = if (paper) T.note(10.5.sp) else androidx.compose.ui.text.TextStyle(fontSize = 10.5.sp, color = C.dim),
                     )
                 }
-                AppSwitch(checked = !prefs.noticesOff, onCheckedChange = { on -> prefs.noticesOff = !on })
+                AppSwitch(checked = noticesOn, onCheckedChange = { on -> noticesOn = on; prefs.noticesOff = !on })
             }
             if (noticesHint.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
