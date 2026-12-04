@@ -23,3 +23,10 @@ __pycache__/
 .DS_Store
 Thumbs.db
 pw.txt
+
+# 签名与打包产物
+*.jks
+*.keystore
+keystore.properties
+HAUEJW-*.apk
+
