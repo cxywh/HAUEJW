@@ -535,6 +535,7 @@ internal sealed interface Pane {
     data object Classrooms : Pane
     data object About : Pane
     data object Feedback : Pane
+    data object Notices : Pane
     data class Detail(val course: Course) : Pane
     data class EditMenu(val course: Course) : Pane
     data class Rename(val course: Course) : Pane
@@ -705,28 +706,16 @@ internal fun BoardScreen(
                 }
             } else {
 
-            // ── 公告：只在打开应用后可见，关掉一次就不再来 ──
-            val banner = remember { mutableStateOf<Notice?>(null) }
-            // 键挂 pane：面板关掉后会重新算一次，这样在「关于」里把公告关掉，
-            // 回到课表时横幅立刻消失，不用重启应用。
+            // ── 公告：不弹横幅，只在小喇叭上点个红点 ──
+            // 键挂 pane：从「公告」页回来会重新算一次红点，读过的公告就不再亮。
+            val hasNews = remember { mutableStateOf(false) }
             LaunchedEffect(pane) {
                 if (pane != null) return@LaunchedEffect
-                if (prefs.noticesOff) { banner.value = null; return@LaunchedEffect }
-                if (banner.value != null) return@LaunchedEffect
+                if (prefs.noticesOff) { hasNews.value = false; return@LaunchedEffect }
                 val got = withContext(Dispatchers.IO) { runCatching { Site.notices() } }.getOrNull()
                     ?: return@LaunchedEffect
                 val seen = prefs.noticesSeen
-                banner.value = got.firstOrNull { !it.expired() && it.id !in seen }
-            }
-            banner.value?.let { n ->
-                NoticeCard(
-                    notice = n,
-                    onClose = {
-                        prefs.noticesSeen = prefs.noticesSeen + n.id
-                        banner.value = null
-                    },
-                    onOpen = { Site.open(ctx, it.action) },
-                )
+                hasNews.value = got.any { !it.expired() && it.id !in seen }
             }
 
             // ── 标题栏 ──
@@ -782,6 +771,8 @@ internal fun BoardScreen(
                         )
                     }
                     if (C.palette.paper) {
+                        NoticeBell(hasNews.value) { pane = Pane.Notices }
+                        Spacer(Modifier.width(7.dp))
                         // 底部栏换成导航栏之后，更新课表挪到标题栏里，省得每次都要去「我的」页点
                         Row(
                             Modifier.border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
@@ -800,6 +791,8 @@ internal fun BoardScreen(
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) { Text("切换", style = T.body(11.5.sp, C.fg)) }
                     } else {
+                        NoticeBell(hasNews.value) { pane = Pane.Notices }
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             "更新", fontSize = 12.5.sp, color = C.accent,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.accentTint)
@@ -1003,6 +996,7 @@ internal fun BoardScreen(
             is Pane.Classrooms -> ClassroomPane(prefs, tt.term) { pane = null }
             is Pane.About -> AboutPane(prefs, onFeedback = { pane = Pane.Feedback }) { pane = null }
             is Pane.Feedback -> FeedbackPane { pane = null }
+            is Pane.Notices -> NoticesPane(prefs) { pane = null }
             is Pane.Theme -> ThemePane(
                 prefs,
                 onPick = { id ->

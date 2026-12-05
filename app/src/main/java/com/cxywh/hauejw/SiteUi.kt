@@ -2,6 +2,7 @@ package com.cxywh.hauejw
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -21,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,71 +41,167 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 公告的三种出现方式：
- *  1. NoticeCard —— 打开应用时贴在课表页顶上，可关闭、可去「关于」里永久屏蔽
- *  2. AboutPane 里的公告列表 —— 想看历史就翻这里
- *  3. UpdatesPane 里的更新记录 —— 版本号与每次改了什么
+ * 公告的入口只有两个：
+ *  1. 课表页右上角的小喇叭 —— 有新公告时带红点，点开是一份由近到远的列表
+ *  2. 「关于」里的公告列表 —— 同样的数据，顺手在那儿也能翻
  *
- * 全程不申请通知权限：公告只在 App 前台可见。
+ * 全程不申请通知权限、也不自动弹横幅：用户不点，就什么都不会打断他。
  */
 @Composable
-internal fun NoticeCard(
-    notice: Notice,
-    onClose: () -> Unit,
-    onOpen: (Notice) -> Unit,
-) {
+internal fun NoticeBell(unread: Boolean, onClick: () -> Unit) {
     val paper = C.palette.paper
     val shape = RoundedCornerShape(S.corner)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = if (paper) 16.dp else 14.dp, vertical = 6.dp)
-            .clip(shape).background(if (paper) C.selBg else C.card)
-            .then(if (paper) Modifier.border(1.5.dp, C.ink, shape) else Modifier)
-            .clickable { if (notice.action.isNotBlank()) onOpen(notice) }
-            .padding(12.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        SlashMark(4.dp, 13.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                notice.title,
-                style = if (paper) T.head(13.sp) else androidx.compose.ui.text.TextStyle(
-                    fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.fg,
-                ),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+    Box(
+        Modifier.size(34.dp)
+            .then(
+                if (paper) Modifier.border(1.5.dp, C.ink, shape)
+                else Modifier.background(C.accentTint, RoundedCornerShape(9.dp)),
             )
-            if (notice.body.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    notice.body,
-                    style = if (paper) T.body(11.5.sp, C.fgSub) else androidx.compose.ui.text.TextStyle(
-                        fontSize = 11.5.sp, color = C.fgSub,
-                    ),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (notice.action.isNotBlank() && notice.actionText.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    notice.actionText,
-                    style = if (paper) T.num(11.sp, C.accent) else androidx.compose.ui.text.TextStyle(
-                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = C.accent,
-                    ),
-                )
-            }
+            .clip(shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Outlined.Notifications,
+            contentDescription = if (unread) "有新公告" else "公告",
+            tint = if (paper) C.fg else C.accent,
+            modifier = Modifier.size(17.dp),
+        )
+        // 红点：只是"有没看过的东西"，不显示条数，省得一排数字挤在这颗小按钮上
+        if (unread) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(7.dp)
+                    .clip(CircleShape).background(C.danger),
+            )
         }
-        Spacer(Modifier.width(6.dp))
-        Box(
-            Modifier.size(24.dp).clip(RoundedCornerShape(S.corner)).clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.Close, contentDescription = "关闭公告", tint = C.dim, modifier = Modifier.size(15.dp))
+    }
+}
+
+/** 公告列表：由近到远，点一条弹详情；底部可以彻底关掉 */
+@Composable
+internal fun NoticesPane(prefs: Prefs, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val paper = C.palette.paper
+
+    var loading by remember { mutableStateOf(true) }
+    var items by remember { mutableStateOf<List<Notice>>(emptyList()) }
+    var hint by remember { mutableStateOf("") }
+    var detail by remember { mutableStateOf<Notice?>(null) }
+    val seen = remember { mutableStateOf(prefs.noticesSeen.toSet()) }
+
+    fun load() {
+        scope.launch {
+            loading = true
+            hint = ""
+            val r = withContext(Dispatchers.IO) { runCatching { Site.notices() } }
+            loading = false
+            r.onSuccess { all ->
+                items = all.filter { !it.expired() }
+                    .sortedWith(compareByDescending<Notice> { it.date }.thenByDescending { it.id })
+            }.onFailure { hint = "公告没拉到，检查网络后再试" }
+        }
+    }
+
+    LaunchedEffect(Unit) { load() }
+
+    PaneShell(onClose) {
+        Column(Modifier.fillMaxWidth()) {
+            PaneTitle("公告", onClose)
+
+            if (loading) InkNote("正在拉取公告…")
+            else if (items.isEmpty()) InkNote(if (hint.isNotBlank()) hint else "暂时没有公告")
+            else {
+                if (hint.isNotBlank()) {
+                    InkNote(hint, color = C.warnFg)
+                    Spacer(Modifier.height(8.dp))
+                }
+                items.forEach { n ->
+                    NoticeRow(n, fresh = n.id !in seen.value) {
+                        seen.value = seen.value + n.id
+                        prefs.noticesSeen = seen.value.toList()
+                        detail = n
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "公告只在打开应用时拉取，不发通知、不加权限。",
+                style = if (paper) T.note(10.5.sp) else androidx.compose.ui.text.TextStyle(fontSize = 10.5.sp, color = C.dim),
+            )
+            Spacer(Modifier.height(10.dp))
+            AppTextButton(
+                onClick = {
+                    prefs.noticesOff = true
+                    onClose()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("不再接收公告", style = T.num(12.sp, C.danger))
+            }
+            Spacer(Modifier.height(18.dp))
+        }
+    }
+
+    detail?.let { n ->
+        NoticeDetail(n, onDismiss = { detail = null }, onAction = { Site.open(ctx, it.action) })
+    }
+}
+
+/** 公告详情：弹一层，读完点「知道了」就回去 */
+@Composable
+private fun NoticeDetail(n: Notice, onDismiss: () -> Unit, onAction: (Notice) -> Unit) {
+    val paper = C.palette.paper
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+            InkPanel(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SlashMark(4.dp, 15.dp)
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            n.title,
+                            style = if (paper) T.head(15.sp) else androidx.compose.ui.text.TextStyle(
+                                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.fg,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (n.date.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(n.date, style = T.num(10.sp, C.dim))
+                    }
+                    if (n.body.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            n.body,
+                            style = if (paper) T.body(13.sp, C.fg) else androidx.compose.ui.text.TextStyle(
+                                fontSize = 13.sp, color = C.fg, lineHeight = 20.sp,
+                            ),
+                        )
+                    }
+                    if (n.action.isNotBlank() && n.actionText.isNotBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        AppButton(onClick = { onAction(n) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(n.actionText)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    AppTextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                        Text("知道了", style = T.num(12.sp, C.fgSub))
+                    }
+                }
+            }
         }
     }
 }
@@ -208,12 +307,12 @@ internal fun AboutPane(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "打开应用时显示公告",
+                        "接收公告",
                         style = if (paper) T.body(13.sp) else androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = C.fg),
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "不发通知、不加权限；关掉后只在「关于」里看",
+                        "关掉后不再拉取，课表页的小喇叭也不会亮红点",
                         style = if (paper) T.note(10.5.sp) else androidx.compose.ui.text.TextStyle(fontSize = 10.5.sp, color = C.dim),
                     )
                 }
@@ -277,11 +376,15 @@ private fun ReleaseCard(rel: Release) {
 }
 
 @Composable
-private fun NoticeRow(n: Notice, onOpen: () -> Unit) {
+private fun NoticeRow(n: Notice, fresh: Boolean = false, onOpen: () -> Unit) {
     val paper = C.palette.paper
-    InkPanel(Modifier.fillMaxWidth().clickable(enabled = n.action.isNotBlank(), onClick = onOpen)) {
+    InkPanel(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (fresh) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(C.danger))
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text(
                     n.title,
                     style = if (paper) T.head(12.5.sp) else androidx.compose.ui.text.TextStyle(
