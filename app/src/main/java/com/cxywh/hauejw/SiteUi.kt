@@ -277,8 +277,8 @@ internal fun AboutPane(
                             checkMsg = when {
                                 // 低于服务端声明的最低版本：老接口已经关了，光提示"有新版本"不够重
                                 it.minSupportedCode > code ->
-                                    "这个版本太旧了，教务系统旧接口已关闭，必须升到 ${'$'}{it.latest}"
-                                it.latestCode > code -> "有新版本 ${'$'}{it.latest}，去 GitHub 下载"
+                                    "这个版本太旧了，教务系统旧接口已关闭，必须升到 ${it.latest}"
+                                it.latestCode > code -> "有新版本 ${it.latest}，去 GitHub 下载"
                                 it.latestCode == 0 -> "服务器没有版本信息"
                                 else -> "已经是最新版"
                             }
