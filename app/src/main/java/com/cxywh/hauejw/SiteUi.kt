@@ -227,21 +227,12 @@ internal fun AboutPane(
     var checking by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
     var checkMsg by remember { mutableStateOf("") }
-    val notices = remember { mutableStateOf<List<Notice>>(emptyList()) }
-    var noticesHint by remember { mutableStateOf("") }
     // SharedPreferences 的读写不是 Compose 状态，直接读 prefs.noticesOff 不会触发重组，
     // 这里用一份本地 state 跟它同步，开关才能立刻反映。
     var noticesOn by remember { mutableStateOf(!prefs.noticesOff) }
 
     val version = remember { Site.versionName(ctx) }
     val code = remember { Site.versionCode(ctx) }
-
-    // 进页面就先拉一次公告；失败不吵，只写一行提示
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { runCatching { Site.notices() } }
-            .onSuccess { notices.value = it }
-            .onFailure { noticesHint = "公告没拉到，检查网络后再进一次" }
-    }
 
     PaneShell(onClose) {
         Column(Modifier.fillMaxWidth()) {
@@ -312,20 +303,13 @@ internal fun AboutPane(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "关掉后不再拉取，课表页的小喇叭也不会亮红点",
+                        "公告在课表页右上角的小喇叭里看；关掉后不再拉取，红点也不会亮",
                         style = if (paper) T.note(10.5.sp) else androidx.compose.ui.text.TextStyle(fontSize = 10.5.sp, color = C.dim),
                     )
                 }
                 AppSwitch(checked = noticesOn, onCheckedChange = { on -> noticesOn = on; prefs.noticesOff = !on })
             }
-            if (noticesHint.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                InkNote(noticesHint, color = C.warnFg)
-            }
-            notices.value.forEach { n ->
-                Spacer(Modifier.height(8.dp))
-                NoticeRow(n) { Site.open(ctx, n.action) }
-            }
+            Spacer(Modifier.height(10.dp))
 
             SectionTitle("意见反馈")
             AppButton(onClick = onFeedback, modifier = Modifier.fillMaxWidth()) { Text("写一条反馈") }
