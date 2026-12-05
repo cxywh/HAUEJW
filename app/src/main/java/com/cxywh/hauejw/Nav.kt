@@ -210,9 +210,6 @@ internal fun MePage(
             }
 
             MeGroup("学习") {
-                MeRow(Icons.Outlined.Star, "我的成绩", "GPA、学分、每一门的分") { onOpen(Pane.Scores) }
-                MeRow(Icons.Outlined.DateRange, "考试信息", "时间、地点、座位") { onOpen(Pane.Exams) }
-                MeRow(Icons.Outlined.List, "周次总览", "整学期每周怎么排") { onOpen(Pane.Weeks) }
                 MeRow(Icons.Outlined.Search, "空闲教室", "按周次、星期、节次查空教室") { onOpen(Pane.Classrooms) }
                 MeRow(Icons.Outlined.Edit, "本地修改", "改课名、去掉某次课") { onOpen(Pane.Changes) }
             }
