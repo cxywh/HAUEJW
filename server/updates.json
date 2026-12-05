@@ -1,9 +1,23 @@
 {
-  "version": 1,
-  "latest": "3.0.0",
-  "latestCode": 300,
-  "minSupportedCode": 100,
+  "version": 2,
+  "latest": "3.0.1",
+  "latestCode": 301,
+  "minSupportedCode": 300,
   "items": [
+    {
+      "version": "3.0.1",
+      "code": 301,
+      "date": "2026-12-05",
+      "title": "测试版：我的页重排、检查更新、意见反馈、公告",
+      "url": "https://github.com/cxywh/HAUEJW/releases/download/v3.0.1/HAUEJW-3.0.1.apk",
+      "notes": [
+        "我的页重排为学习、课表、生活、桌面、应用、账户六组",
+        "关于里新增检查更新与意见反馈",
+        "公告改成课表页右上角的小喇叭，有新的亮红点，不再弹横幅",
+        "不想收公告可在小喇叭列表底部或关于里关掉",
+        "注意：3.0.0 以下版本已无法登录，请至少使用 3.0.0"
+      ]
+    },
     {
       "version": "3.0.0",
       "code": 300,
