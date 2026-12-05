@@ -203,7 +203,12 @@ internal fun MePage(
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth()) {
                         StatCell("课程", tt.courses.size.toString(), Modifier.weight(1f))
-                        StatCell("周次", "第 ${prefs.lastWeek} 周", Modifier.weight(1f))
+                        // lastWeek 可能在换设备/换学期后是 0 或负数，这时按学期起始日现算
+                        StatCell(
+                            "周次",
+                            "第 ${run { val w = prefs.lastWeek; if (w > 0) w else WeekUtils.weekOf(tt.term, java.time.LocalDate.now()) }} 周",
+                            Modifier.weight(1f),
+                        )
                         StatCell("账号", "${prefs.accounts.size}", Modifier.weight(1f))
                     }
                 }
