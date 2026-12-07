@@ -35,3 +35,15 @@ HAUEJW-*.apk
 tools/publish.json
 tools/notices.json
 tools/notices-history/
+
+# 服务端的本地数据、密钥与环境变量（绝不入库）
+*.db
+*.sqlite
+*.sqlite3
+.env
+server/.env
+server/*.db
+
+# 本机发布/查询工具的连接信息（含服务器地址）
+tools/publish.json
+tools/feedback.json
