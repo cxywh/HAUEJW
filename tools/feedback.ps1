@@ -38,6 +38,13 @@ function Get-Config {
 }
 
 $script:Cfg = Get-Config
+if (-not $script:Cfg.host -or $script:Cfg.host -eq 'YOUR_VPS_HOST') {
+    Write-Host "还没配置服务器地址。" -ForegroundColor Yellow
+    Write-Host "在本文件同目录建一个 publish.json，写上一行：" -ForegroundColor DarkGray
+    Write-Host '  { "user": "root", "host": "你的服务器IP或域名", "port": 22 }' -ForegroundColor Cyan
+    Write-Host "（publish.json 已在 .gitignore 里，不会被提交）" -ForegroundColor DarkGray
+    exit 1
+}
 $script:Target = "$($script:Cfg.user)@$($script:Cfg.host)"
 $script:Query = Join-Path $script:ScriptDir 'feedback_query.py'
 
