@@ -753,8 +753,15 @@ internal fun BoardScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 "课程表",
-                                style = if (C.palette.paper) T.title(23.sp)
-                                else TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = C.fg),
+                                style = when {
+                                    C.palette.pixel -> T.title(23.sp).copy(
+                                        // 方块皮肤的字都带 1px 硬投影，压在天空上才不会糊
+                                        shadow = Shadow(Color.Black, Offset(2f, 2f), 0f),
+                                        color = Color(0xFFF2F2F2),
+                                    )
+                                    C.palette.paper -> T.title(23.sp)
+                                    else -> TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = C.fg)
+                                },
                             )
                             Spacer(Modifier.width(8.dp))
                             if (C.palette.paper) {
@@ -786,8 +793,15 @@ internal fun BoardScreen(
                                 tt.student.name.ifBlank { "" },
                                 tt.student.className.ifBlank { tt.student.id },
                             ).filter { it.isNotBlank() }.joinToString(if (C.palette.paper) "·" else "　"),
-                            style = if (C.palette.paper) T.num(10.sp, C.fgSub)
-                            else TextStyle(fontSize = 11.sp, color = C.dim),
+                            style = when {
+                                C.palette.pixel -> TextStyle(
+                                    fontSize = 10.sp,
+                                    color = Color(0xFFF0F0F0),
+                                    shadow = Shadow(Color.Black, Offset(1.5f, 1.5f), 0f),
+                                )
+                                C.palette.paper -> T.num(10.sp, C.fgSub)
+                                else -> TextStyle(fontSize = 11.sp, color = C.dim)
+                            },
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -977,7 +991,7 @@ internal fun BoardScreen(
             // ── 底部导航 ──
             }
 
-            BottomNav(tab) { tab = it }
+            BottomNav(tab = tab, week = week) { tab = it }
         }
 
         busyMsg?.let { msg ->

@@ -114,7 +114,7 @@ object Palettes {
     // 颜色直接取游戏里的材质色：石头 #C6C6C6 / 槽位底 #8B8B8B / GUI 文字 #3F3F3F
     val mc = Palette(
         id = "mc", title = "方块", desc = "石头面板、像素滑块，草地方块在顶上", skin = SkinKind.PIXEL,
-        bg = Color(0xFFC6C6C6), card = Color(0xFFC6C6C6), cardBorder = Color(0xFF000000),
+        bg = Color(0xFFADADAD), card = Color(0xFFC6C6C6), cardBorder = Color(0xFF000000),
         fg = Color(0xFF3F3F3F), fgSub = Color(0xFF5A5A5A), dim = Color(0xFF7E7E7E),
         line = Color(0xFFB4B4B4), lineStrong = Color(0xFF555555),
         accent = Color(0xFF3C8527), accentTint = Color(0xFF9CC27F),
@@ -129,7 +129,7 @@ object Palettes {
     // 方块·夜：深板岩底（#2B2B2B），槽位更暗，边框仍是纯黑，倒角用灰白
     val mcNight = Palette(
         id = "mc-night", title = "方块·夜", desc = "深板岩底、火把黄字", dark = true, skin = SkinKind.PIXEL,
-        bg = Color(0xFF1B1B1B), card = Color(0xFF313131), cardBorder = Color(0xFF000000),
+        bg = Color(0xFF141414), card = Color(0xFF313131), cardBorder = Color(0xFF000000),
         fg = Color(0xFFE6E6E6), fgSub = Color(0xFFB4B4B4), dim = Color(0xFF8A8A8A),
         line = Color(0xFF3E3E3E), lineStrong = Color(0xFF6E6E6E),
         accent = Color(0xFF6BC24A), accentTint = Color(0xFF2C4A22),

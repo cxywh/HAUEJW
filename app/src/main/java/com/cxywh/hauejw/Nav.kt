@@ -75,11 +75,35 @@ internal enum class Tab(val label: String) {
  * 选中的那一格就是这么标的。经典主题仍是 Material 那种「图标 + 小圆点」的观感。
  */
 @Composable
-internal fun BottomNav(tab: Tab, onPick: (Tab) -> Unit) {
+internal fun BottomNav(tab: Tab, week: Int = 1, onPick: (Tab) -> Unit) {
     val paper = C.palette.paper
     val pixel = C.palette.pixel
     Column(Modifier.fillMaxWidth().background(C.card)) {
         if (paper) Box(Modifier.fillMaxWidth().height(2.dp).background(C.ink))
+        if (pixel) {
+            // 经验条：周次当成等级，左边当前周、右边满 20 周，中间一条绿进度
+            val total = 20
+            val cur = week.coerceIn(1, total)
+            Row(
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("$cur", style = T.num(9.5.sp, C.accent))
+                Spacer(Modifier.width(5.dp))
+                Box(
+                    Modifier.weight(1f).height(7.dp)
+                        .background(Color(0xFF2B2B2B))
+                        .border(1.dp, Color.Black),
+                ) {
+                    Box(
+                        Modifier.fillMaxHeight().fillMaxWidth(cur / total.toFloat())
+                            .background(Color(0xFF5EC24A)),
+                    )
+                }
+                Spacer(Modifier.width(5.dp))
+                Text("$total", style = T.num(9.5.sp, C.dim))
+            }
+        }
         Row(
             Modifier.fillMaxWidth().padding(vertical = if (paper) 8.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -102,7 +126,7 @@ internal fun BottomNav(tab: Tab, onPick: (Tab) -> Unit) {
                             Icon(
                                 tabIcon(t),
                                 contentDescription = t.label,
-                                tint = if (on) C.accent else Color(0xFF3F3F3F),
+                                tint = if (on) C.accent else C.fg,
                                 modifier = Modifier.size(19.dp),
                             )
                         }
@@ -207,7 +231,13 @@ internal fun MePage(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.size(52.dp)
-                                .then(if (paper) Modifier.background(C.accent, RoundedCornerShape(S.corner)) else Modifier.clip(RoundedCornerShape(14.dp)).background(C.accent)),
+                                .then(
+                                when {
+                                    C.palette.pixel -> Modifier.background(C.accent).pixelBevel().border(2.dp, Color.Black)
+                                    paper -> Modifier.background(C.accent, RoundedCornerShape(S.corner))
+                                    else -> Modifier.clip(RoundedCornerShape(14.dp)).background(C.accent)
+                                },
+                            ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(

@@ -62,8 +62,11 @@ internal fun NoticeBell(unread: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(34.dp)
             .then(
-                if (paper) Modifier.border(1.5.dp, C.ink, shape)
-                else Modifier.background(C.accentTint, RoundedCornerShape(9.dp)),
+                when {
+                    C.palette.pixel -> Modifier.background(C.card).pixelBevel().border(1.5.dp, C.ink, shape)
+                    paper -> Modifier.border(1.5.dp, C.ink, shape)
+                    else -> Modifier.background(C.accentTint, RoundedCornerShape(9.dp))
+                },
             )
             .clip(shape)
             .clickable(onClick = onClick),
