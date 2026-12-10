@@ -167,7 +167,7 @@ fun ScoresPane(onClose: () -> Unit, page: Boolean = false) {
                 onSuccess = { page ->
                     rows = page.rows
                     applySpan(page.pycc)
-                    if (page.rows.isEmpty()) msg = "$year-${year + 1} 年 ${termLabel(term)}：没有查到成绩记录（这学期可能确实还没出分）"
+                    // 空结果由下面的内凹提示条统一说明，这里不再重复一句红字
                 },
                 onFailure = { e ->
                     rows = null
