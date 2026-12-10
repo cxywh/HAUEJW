@@ -28,6 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -279,48 +282,119 @@ fun ExamsPane(onClose: () -> Unit, page: Boolean = false) {
 
 /**
  * 一场考试：课程名 / 时间·考场 / 考试名称·教师。
- * 从列表里抽出来，后面加木纹底和天数角标只改这一处，列表循环不动。
+ *
+ * 方块皮肤把它画成一块「告示牌」：横向木纹底、右上角一块天数角标，牌面文字往左让出角标的位置。
+ * 纸墨与经典主题仍是原来的卡片，一行都没变。
  */
 @Composable
 internal fun ExamCard(r: ExamRow, paper: Boolean) {
-    Column(
+    val pixel = C.palette.pixel
+    val days = remember(r.time) { examDaysLeft(r.time) }
+    val titleCol = if (pixel) Color(0xFFF5E9D0) else C.fg
+    val timeCol = if (pixel) Color(0xFFA6D97C) else C.accent
+    val metaCol = if (pixel) Color(0xFFCBB894) else C.dim
+
+    Box(
         Modifier.fillMaxWidth()
             .then(
-                if (paper) {
-                    Modifier
-                        .border(1.5.dp, C.fg)
-                        .background(C.card)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                } else {
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(C.card)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                when {
+                    // 告示牌：木纹铺满整块，边框与倒角压在上面
+                    pixel -> Modifier.woodPlanks().border(2.dp, Color.Black).pixelBevel()
+                    paper -> Modifier.border(1.5.dp, C.fg).background(C.card)
+                    else -> Modifier.clip(RoundedCornerShape(10.dp)).background(C.card)
                 },
             ),
     ) {
-        Text(
-            r.kcmc.ifBlank { "（未命名课程）" },
-            fontSize = if (paper) 14.5.sp else 15.sp,
-            fontWeight = if (paper) FontWeight.Black else FontWeight.Medium,
-            color = C.fg,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            buildString {
-                if (r.time.isNotBlank()) append(r.time)
-                if (r.place.isNotBlank()) { if (isNotEmpty()) append(" · "); append(r.place) }
-                if (r.seat.isNotBlank()) { if (isNotEmpty()) append(" · "); append("座位 ${r.seat}") }
-            }.ifBlank { "时间 / 考场待学校公布" },
-            fontSize = 12.5.sp, color = C.accent, fontWeight = FontWeight.Medium,
-        )
-        if (r.kind.isNotBlank() || r.teacher.isNotBlank()) {
-            Spacer(Modifier.height(3.dp))
+        Column(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                .then(if (pixel && days != null) Modifier.padding(end = 62.dp) else Modifier),
+        ) {
+            Text(
+                r.kcmc.ifBlank { "（未命名课程）" },
+                fontSize = if (paper) 14.5.sp else 15.sp,
+                fontWeight = if (paper) FontWeight.Black else FontWeight.Medium,
+                color = titleCol,
+            )
+            Spacer(Modifier.height(4.dp))
             Text(
                 buildString {
-                    if (r.kind.isNotBlank()) append(r.kind)
-                    if (r.teacher.isNotBlank()) { if (isNotEmpty()) append(" · "); append(r.teacher) }
-                },
-                fontSize = 11.sp, color = C.dim,
+                    if (r.time.isNotBlank()) append(r.time)
+                    if (r.place.isNotBlank()) { if (isNotEmpty()) append(" · "); append(r.place) }
+                    if (r.seat.isNotBlank()) { if (isNotEmpty()) append(" · "); append("座位 ${r.seat}") }
+                }.ifBlank { "时间 / 考场待学校公布" },
+                fontSize = 12.5.sp, color = timeCol, fontWeight = FontWeight.Medium,
             )
+            if (r.kind.isNotBlank() || r.teacher.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    buildString {
+                        if (r.kind.isNotBlank()) append(r.kind)
+                        if (r.teacher.isNotBlank()) { if (isNotEmpty()) append(" · "); append(r.teacher) }
+                    },
+                    fontSize = 11.sp, color = metaCol,
+                )
+            }
+        }
+        if (pixel && days != null) {
+            DayBadge(days, Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 9.dp))
         }
     }
+}
+
+/**
+ * 横向木纹：3dp 一条深浅交替，像游戏里橡木板的层次。
+ * 只铺底色，边框交给调用的 Modifier 压在上面。
+ */
+private fun Modifier.woodPlanks(): Modifier = drawBehind {
+    val band = 3.dp.toPx()
+    val dark = Color(0xFF5C4527)
+    val light = Color(0xFF6A5030)
+    var y = 0f
+    var i = 0
+    while (y < size.height) {
+        drawRect(
+            color = if (i % 2 == 0) light else dark,
+            topLeft = Offset(0f, y),
+            size = Size(size.width, minOf(band, size.height - y)),
+        )
+        y += band
+        i++
+    }
+}
+
+/** 角标：还没考是红底（催得动），考完的换成石墨灰，不再刺眼 */
+@Composable
+private fun DayBadge(days: Long, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .background(if (days >= 0) Color(0xFFB02727) else Color(0xFF3A3A38))
+            .border(2.dp, Color.Black)
+            .padding(horizontal = 5.dp, vertical = 3.dp),
+    ) {
+        Text(
+            examBadgeText(days),
+            color = Color(0xFFFFFFFF), fontSize = 9.sp, fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/**
+ * 考试时间字段形如 `2024-01-16(14:30-16:30)`，取前面的日期算「距今天几天」。
+ * 解析不出日期（学校给了文字说明之类的）返回 null —— 那就不挂角标。
+ */
+internal fun examDaysLeft(time: String): Long? {
+    val m = Regex("(\\d{4})-(\\d{1,2})-(\\d{1,2})").find(time) ?: return null
+    return runCatching {
+        val d = java.time.LocalDate.of(
+            m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt(),
+        )
+        java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), d)
+    }.getOrNull()
+}
+
+/** 角标文案：剩下的天数说「还有 N 天」，当天说「今天」，考过的不再报数 */
+internal fun examBadgeText(days: Long): String = when {
+    days > 0 -> "还有 $days 天"
+    days == 0L -> "今天"
+    else -> "已考"
 }
