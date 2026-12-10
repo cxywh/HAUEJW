@@ -327,7 +327,10 @@ fun InkTag(text: String, color: Color = C.ink, modifier: Modifier = Modifier) {
 @Composable
 fun InkNote(text: String, modifier: Modifier = Modifier, color: Color = C.fgSub) {
     Row(
-        modifier.fillMaxWidth().background(C.selBg).padding(horizontal = 12.dp, vertical = 9.dp),
+        modifier.fillMaxWidth()
+            .then(if (C.palette.pixel) Modifier.background(C.card) else Modifier.background(C.selBg))
+            .then(if (C.palette.pixel) Modifier.border(1.5.dp, Color.Black).pixelBevel(inset = true) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(2.dp).height(13.dp).background(C.accent))
