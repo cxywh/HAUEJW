@@ -28,7 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -410,14 +417,24 @@ internal fun ScoreSummaryCard(title: String, sum: ScoreSummary) {
 /**
  * 单门成绩：课程名 + 分数，下面一行是学校给的课程性质 / 学分 / 绩点 / 教师。
  * 从列表里抽出来，是为了让列表本身只剩「遍历 + 间距」，加装饰（边框、发光）时不必动循环。
+ *
+ * 方块皮肤给这一行挂了两件东西：
+ *  - 90 分及以上算「附魔」：紫边 + 由外向内三层递减的紫光，像游戏里刷了附魔的装备
+ *  - 不及格算「红石」：红边压住整行，配上本来就红的分数
+ * 纸墨与经典主题只保留原来的卡片，一个像素都不加。
  */
 @Composable
 internal fun ScoreCard(r: ScoreRow, paper: Boolean) {
+    val pixel = C.palette.pixel
     val n = r.cj.toDoubleOrNull()
     val fail = n != null && n < 60
+    val enchanted = pixel && n != null && n >= 90
+    val shape = RoundedCornerShape(if (paper) 1.dp else 10.dp)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(if (paper) 1.dp else 10.dp)).background(C.card)
+        Modifier.fillMaxWidth().clip(shape).background(C.card)
             .then(if (paper) Modifier.border(1.5.dp, C.ink, RoundedCornerShape(1.dp)) else Modifier)
+            .then(if (enchanted) Modifier.enchantGlow(10.dp) else Modifier)
+            .then(if (pixel && fail) Modifier.border(2.dp, REDSTONE, shape) else Modifier)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -436,6 +453,33 @@ internal fun ScoreCard(r: ScoreRow, paper: Boolean) {
                 if (r.kcbj.isNotBlank() && r.kcbj != "主修") { if (isNotEmpty()) append(" · "); append(r.kcbj) }
             },
             fontSize = 11.sp, color = C.dim,
+        )
+    }
+}
+
+/** 附魔紫与红石红。取自游戏里附魔光效和红石火把的色相，方块主题专用 */
+private val ENCHANT = Color(0xFFA86BE0)
+private val REDSTONE = Color(0xFFB33A2E)
+
+/**
+ * 附魔光：最外 2dp 是紫边，再往里叠两层越来越淡的紫圈。
+ * 方块主题本来就不用模糊，硬边渐层反而更像像素画里的「发光」。
+ */
+private fun Modifier.enchantGlow(radius: Dp): Modifier = drawBehind {
+    val cr = CornerRadius(radius.toPx())
+    val layers = listOf(
+        Triple(0.dp.toPx(), 2.dp.toPx(), ENCHANT.copy(alpha = 0.95f)),
+        Triple(2.dp.toPx(), 1.dp.toPx(), ENCHANT.copy(alpha = 0.34f)),
+        Triple(3.5f.dp.toPx(), 1.dp.toPx(), ENCHANT.copy(alpha = 0.15f)),
+    )
+    layers.forEach { (inset, w, col) ->
+        val half = inset + w / 2f
+        drawRoundRect(
+            color = col,
+            topLeft = Offset(half, half),
+            size = Size(size.width - half * 2, size.height - half * 2),
+            cornerRadius = cr,
+            style = Stroke(width = w),
         )
     }
 }
