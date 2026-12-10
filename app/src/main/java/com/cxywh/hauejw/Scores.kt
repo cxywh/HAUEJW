@@ -393,6 +393,8 @@ internal fun ScoreSummaryCard(title: String, sum: ScoreSummary) {
                 if (sum.failedCount > 0) " · 不及格 ${sum.failedCount} 门" else "",
             fontSize = 12.sp, color = if (sum.failedCount > 0) C.danger else C.fgSub,
         )
+        // 方块皮肤的像素字行高只有 1em，这两行中间不垫一点空隙会贴在一起
+        if (C.palette.pixel) Spacer(Modifier.height(4.dp))
         Text("加权平均分 ${fmt2(sum.avg)}", fontSize = 12.sp, color = C.fgSub)
         if (sum.byCategory.size > 1) {
             Spacer(Modifier.height(8.dp))

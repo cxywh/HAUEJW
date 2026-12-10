@@ -1413,7 +1413,10 @@ internal fun Grid(
                                             style = TextStyle(
                                                 fontSize = 9.5.sp, lineHeight = 11.sp,
                                                 letterSpacing = (-0.2).sp,
-                                                fontWeight = FontWeight.Bold, color = inkCol,
+                                                // 方块皮肤用像素字：它只有一个字重，合成粗体会糊，所以不用 Bold
+                                                fontFamily = if (pixel) T.zpix else null,
+                                                fontWeight = if (pixel) FontWeight.Normal else FontWeight.Bold,
+                                                color = inkCol,
                                                 shadow = if (pixel) Shadow(Color(0xCC000000), Offset(0.6f, 0.8f), 0f) else null,
                                             ),
                                             maxLines = maxLines,
@@ -1425,7 +1428,8 @@ internal fun Grid(
                                                 c.room,
                                                 style = TextStyle(
                                                     fontSize = 8.sp, lineHeight = 9.5.sp,
-                                                    fontWeight = FontWeight.Medium,
+                                                    fontFamily = if (pixel) T.zpix else null,
+                                                    fontWeight = if (pixel) FontWeight.Normal else FontWeight.Medium,
                                                     color = inkCol.copy(alpha = if (pixel) 0.92f else 0.74f),
                                                     shadow = if (pixel) Shadow(Color(0xCC000000), Offset(0.6f, 0.8f), 0f) else null,
                                                 ),
@@ -1436,7 +1440,9 @@ internal fun Grid(
                                             Spacer(Modifier.height(1.dp))
                                             Text(
                                                 c.teacher,
-                                                fontSize = 7.5.sp, lineHeight = 9.sp, color = inkCol.copy(alpha = 0.62f),
+                                                fontSize = 7.5.sp, lineHeight = 9.sp,
+                                                fontFamily = if (pixel) T.zpix else null,
+                                                color = inkCol.copy(alpha = 0.62f),
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                             )
                                         }

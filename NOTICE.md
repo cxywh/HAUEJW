@@ -30,3 +30,11 @@
 - Kotlin 标准库（Apache-2.0）
 - Oswald 字体（SIL Open Font License 1.1），用于界面的数字与拉丁标签，
   许可证全文见 `dev/fonts/OFL.txt`，字体文件 `app/src/main/res/font/oswald_*.ttf`
+- Zpix（最像素）字体，作者 SolidZORO，仅在「方块」皮肤下用于中文正文，
+  字体文件 `app/src/main/res/font/zpix.ttf`（未做任何修改，按授权要求保持原样）。
+  来源 https://github.com/SolidZORO/zpix-pixel-font ，**非开源授权**：个人项目与教育项目免费，
+  商业用途需向作者购买授权；授权条款禁止修改、反编译、转换与拆分字体文件。
+  本项目仅供个人学习自用，符合「个人项目免费」的授权范围。
+- Press Start 2P 字体，作者 CodeMan38，SIL Open Font License 1.1，
+  仅在「方块」皮肤下用于 ≥15sp 的数字标题，字体文件 `app/src/main/res/font/press_start_2p.ttf`
+  （来源 https://fonts.google.com/specimen/Press+Start+2P ）

@@ -365,30 +365,57 @@ object T {
         Font(R.font.oswald_bold, FontWeight.Bold),
     )
 
-    /** 大标题：中文走系统黑体，靠字重和负字距压紧 */
-    fun title(size: TextUnit = 26.sp, color: Color = C.fg) = TextStyle(
-        fontSize = size, fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp, color = color,
-    )
+    /** 方块皮肤的中文：Zpix（12px 网格的像素字）。授权说明见 NOTICE.md：个人/教育免费，商用要买 */
+    val zpix = FontFamily(Font(R.font.zpix))
 
-    fun head(size: TextUnit = 17.sp, color: Color = C.fg) = TextStyle(
-        fontSize = size, fontWeight = FontWeight.Black, letterSpacing = (-0.3).sp, color = color,
-    )
+    /** 方块皮肤的数字：Press Start 2P（SIL OFL）。只有拉丁字形，中文会逐字回落到系统字 */
+    val digits = FontFamily(Font(R.font.press_start_2p))
 
-    fun body(size: TextUnit = 13.sp, color: Color = C.fg) = TextStyle(fontSize = size, color = color)
+    /** 方块皮肤下的字型开关：像素字只有一个字重，合成粗体会糊，也没有负字距的余地 */
+    private val pixel get() = C.palette.pixel
+
+    /** 大标题：中文走系统黑体，靠字重和负字距压紧；方块主题换像素字，去掉假粗体和负字距 */
+    fun title(size: TextUnit = 26.sp, color: Color = C.fg) = if (pixel) {
+        TextStyle(fontSize = size, fontFamily = zpix, color = color)
+    } else {
+        TextStyle(fontSize = size, fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp, color = color)
+    }
+
+    fun head(size: TextUnit = 17.sp, color: Color = C.fg) = if (pixel) {
+        TextStyle(fontSize = size, fontFamily = zpix, color = color)
+    } else {
+        TextStyle(fontSize = size, fontWeight = FontWeight.Black, letterSpacing = (-0.3).sp, color = color)
+    }
+
+    fun body(size: TextUnit = 13.sp, color: Color = C.fg) =
+        TextStyle(fontSize = size, fontFamily = if (pixel) zpix else null, color = color)
 
     /** 小字说明 */
-    fun note(size: TextUnit = 11.sp) = TextStyle(fontSize = size, color = C.dim, lineHeight = size * 1.45f)
-
-    /** 印刷标签：全大写拉丁 + 大字距，纸墨主题的灵魂之一 */
-    fun label(size: TextUnit = 9.5.sp, color: Color = C.dim) = TextStyle(
-        fontSize = size, fontFamily = latin, fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.6.sp, color = color,
+    fun note(size: TextUnit = 11.sp) = TextStyle(
+        fontSize = size, fontFamily = if (pixel) zpix else null, color = C.dim, lineHeight = size * 1.45f,
     )
 
-    /** 纯数字/拉丁，窄体 */
-    fun num(size: TextUnit = 13.sp, color: Color = C.fg) = TextStyle(
-        fontSize = size, fontFamily = latin, fontWeight = FontWeight.SemiBold, color = color,
-    )
+    /** 印刷标签：全大写拉丁 + 大字距，纸墨主题的灵魂之一；方块主题换成像素字（它也有大写拉丁） */
+    fun label(size: TextUnit = 9.5.sp, color: Color = C.dim) = if (pixel) {
+        TextStyle(fontSize = size, fontFamily = zpix, letterSpacing = 0.5.sp, color = color)
+    } else {
+        TextStyle(
+            fontSize = size, fontFamily = latin, fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.6.sp, color = color,
+        )
+    }
+
+    /** 纯数字/拉丁，窄体；方块主题换成 8×8 点阵的数字 */
+    fun num(size: TextUnit = 13.sp, color: Color = C.fg) = if (pixel) {
+        // Press Start 2P 的一个字占满 1em：课表节次列只有二十来 dp，13sp 的「10」会被挤成两行，
+        // 7.5sp 的「08:30」会被顶出窄列。所以 15sp 以下退回 Zpix 的半角数字，大号数字才用点阵字。
+        TextStyle(
+            fontSize = size, fontFamily = if (size >= 15.sp) digits else zpix,
+            lineHeight = size * 1.1f, color = color,
+        )
+    } else {
+        TextStyle(fontSize = size, fontFamily = latin, fontWeight = FontWeight.SemiBold, color = color)
+    }
 }
 
 /** 存盘里的强调色是 "#RRGGBB" 字符串，坏值当没设过 */
