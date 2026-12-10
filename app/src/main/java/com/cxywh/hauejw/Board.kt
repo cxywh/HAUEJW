@@ -3,6 +3,7 @@ package com.cxywh.hauejw
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.clip
@@ -794,7 +796,9 @@ internal fun BoardScreen(
                         Spacer(Modifier.width(7.dp))
                         // 底部栏换成导航栏之后，更新课表挪到标题栏里，省得每次都要去「我的」页点
                         Row(
-                            Modifier.border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
+                            Modifier.background(if (C.palette.pixel) C.card else Color.Transparent)
+                                .border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
+                                .pixelBevel()
                                 .clickable(enabled = !refreshing) { onRefresh() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
@@ -805,7 +809,9 @@ internal fun BoardScreen(
                         }
                         Spacer(Modifier.width(7.dp))
                         Row(
-                            Modifier.border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
+                            Modifier.background(if (C.palette.pixel) C.card else Color.Transparent)
+                                .border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
+                                .pixelBevel()
                                 .clickable { pane = Pane.Accounts }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) { Text("切换", style = T.body(11.5.sp, C.fg)) }
@@ -828,9 +834,25 @@ internal fun BoardScreen(
                     }
                 }
                 if (C.palette.pixel) {
-                    Box(Modifier.fillMaxWidth().height(8.dp).background(Color(0xFF5EA03C)))
-                    Box(Modifier.fillMaxWidth().height(6.dp).background(Color(0xFF7A5230)))
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(Color.Black))
+                    // 草方块横切面：泥土打底，草皮一条，下缘按 3dp 一格咬出高低齿
+                    Canvas(Modifier.fillMaxWidth().height(12.dp)) {
+                        val tooth = 3.dp.toPx()
+                        val dirt = Color(0xFF7A5230)
+                        val grass = Color(0xFF5EA03C)
+                        val grassLo = Color(0xFF4A8230)
+                        drawRect(dirt, size = size)
+                        drawRect(grass, size = Size(size.width, size.height * 0.62f))
+                        var x = 0f
+                        var i = 0
+                        while (x < size.width) {
+                            val tall = (i % 3 != 0)
+                            val h = if (tall) size.height * 0.72f else size.height * 0.5f
+                            drawRect(if (tall) grass else grassLo, topLeft = Offset(x, 0f), size = Size(tooth, h))
+                            x += tooth
+                            i++
+                        }
+                        drawRect(Color.Black, topLeft = Offset(0f, size.height - 2.dp.toPx()), size = Size(size.width, 2.dp.toPx()))
+                    }
                 } else if (C.palette.paper) {
                     Box(Modifier.fillMaxWidth().height(2.dp).background(C.ink))
                 }
@@ -1101,6 +1123,7 @@ internal fun DayHeader(
     dayW: Dp, hScroll: androidx.compose.foundation.ScrollState, onSelect: (Int) -> Unit,
 ) {
     val paper = C.palette.paper
+    val pixel = C.palette.pixel
     Column(Modifier.fillMaxWidth().background(C.card)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(hScroll)) {
             Box(Modifier.width(GridMetrics.leftWidth).height(if (paper) 48.dp else 44.dp))
@@ -1137,8 +1160,17 @@ internal fun DayHeader(
                         }
                         Spacer(Modifier.height(2.dp))
                         if (isToday) {
-                            Box(Modifier.size(21.dp).background(C.accent), contentAlignment = Alignment.Center) {
-                                Text(date?.dayOfMonth?.toString() ?: "--", style = T.num(12.5.sp, C.onAccent))
+                            // 方块：今天是一块金锭底（配黑框），不是主色实心块
+                            Box(
+                                Modifier.size(21.dp)
+                                    .background(if (pixel) C.todayBg else C.accent)
+                                    .then(if (pixel) Modifier.border(2.dp, Color.Black) else Modifier),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    date?.dayOfMonth?.toString() ?: "--",
+                                    style = T.num(12.5.sp, if (pixel) C.fg else C.onAccent),
+                                )
                             }
                         } else {
                             Text(
@@ -1149,7 +1181,13 @@ internal fun DayHeader(
                         Spacer(Modifier.height(3.dp))
                         Box(
                             Modifier.width(if (isSelected) 16.dp else 0.dp).height(2.dp)
-                                .background(if (isSelected) C.accent else Color.Transparent),
+                                .background(
+                                    when {
+                                        !isSelected -> Color.Transparent
+                                        pixel -> Color.Black
+                                        else -> C.accent
+                                    },
+                                ),
                         )
                     }
                 } else {
@@ -1267,6 +1305,17 @@ internal fun Grid(
                 // 关键：不能让分隔线的高度参与布局累加——否则每画一条线，后面的线就往下漂
                 // 0.5~1dp，到第 4/8 节就和「中」「晚」标记、课程卡片边缘错开（视觉上不平齐）。
                 for (i in 1 until Slots.COUNT) {
+                    if (pixel) {
+                        // 槽位的内凹感：格子上边压暗、下边提亮，一条线分出「凹进去」两层
+                        Box(
+                            Modifier.offset(y = GridMetrics.slot * i - 1.5.dp)
+                                .fillMaxWidth().height(1.dp).background(Color(0xFF373737)),
+                        )
+                        Box(
+                            Modifier.offset(y = GridMetrics.slot * i + 1.5.dp)
+                                .fillMaxWidth().height(1.dp).background(Color.White),
+                        )
+                    }
                     val strong = i == 4 || i == 8
                     val h = when {
                         pixel -> if (strong) 2.dp else 1.dp
