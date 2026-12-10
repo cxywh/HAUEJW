@@ -291,6 +291,12 @@ fun ScoresPane(onClose: () -> Unit, page: Boolean = false) {
             Text("共 ${rows?.size ?: 0} 门", fontSize = 12.sp, color = C.dim)
         }
 
+        // 查过一次但一条都没有：给个明确的空状态，别让人对着空白页发呆
+        if (!busy && rows != null && rows!!.isEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            InkNote(if (C.palette.pixel) "这个学期还没有成绩记录" else "这个学期还没有成绩记录，换个学期再试")
+        }
+
         Spacer(Modifier.height(10.dp))
         Box(
             Modifier

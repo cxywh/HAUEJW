@@ -257,6 +257,12 @@ fun ExamsPane(onClose: () -> Unit, page: Boolean = false) {
             Text("共 ${rows?.size ?: 0} 场", fontSize = 12.sp, color = C.dim)
         }
 
+        // 查过但一场都没有：明确写出来，同时提醒以学校系统为准
+        if (!busy && rows != null && rows!!.isEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            InkNote("这个学期还没有排考；学校通常提前两三周才公布，到时再查一次")
+        }
+
         if (msg.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
             if (paper) InkNote(msg, color = C.danger) else Text(msg, fontSize = 12.sp, color = C.danger)
