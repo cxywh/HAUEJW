@@ -34,15 +34,23 @@ data class Palette(
     val backdrop: List<Color> = emptyList(),
     val blur: Dp = 0.dp,
     /**
-     * 纸墨皮肤：墨线描边 + 硬阴影 + 方角 + 纸纹点阵。
-     * 为 true 时界面走 Ink.kt 里的那几个原语，形状参数从 [S] 取，不再用圆角和模糊阴影。
+     * 皮肤种类。之前只有 `paper: Boolean`，加到第三种（方块）就装不下了，
+     * 改成枚举；[paper] 保留成派生属性，老的 `if (paper)` 判断一行都不用改。
      */
-    val paper: Boolean = false,
+    val skin: SkinKind = SkinKind.PLAIN,
     /** 描边与硬阴影的颜色。纸墨主题下是墨色，其他主题不用这个字段 */
     val ink: Color = fg,
     /** 纸纹点阵的颜色，纸墨主题下才有 */
     val dot: Color = Color.Transparent,
-)
+) {
+    /** 「有框」皮肤：墨线描边、直角、硬阴影那一套（纸墨和方块都算） */
+    val paper: Boolean get() = skin != SkinKind.PLAIN
+
+    /** 方块皮肤：额外的倒角、槽位、实色方块 */
+    val pixel: Boolean get() = skin == SkinKind.PIXEL
+}
+
+enum class SkinKind { PLAIN, PAPER, PIXEL }
 
 object Palettes {
 
@@ -75,7 +83,7 @@ object Palettes {
     // 纸墨两张皮肤。颜色是从参考图里逐点取的，别再手改十六进制：
     // 纸底 #F3ECDC / 卡面 #F9F5E9 / 墨 #1C150D / 朱红 #D8232E
     val ink = Palette(
-        id = "ink", title = "纸墨", desc = "米色纸面、墨线硬边，像印在纸上的一张课表", paper = true,
+        id = "ink", title = "纸墨", desc = "米色纸面、墨线硬边，像印在纸上的一张课表", skin = SkinKind.PAPER,
         bg = Color(0xFFF3ECDC), card = Color(0xFFF9F5E9), cardBorder = Color(0xFF1C150D),
         fg = Color(0xFF1C150D), fgSub = Color(0xFF6B6250), dim = Color(0xFF958B76),
         line = Color(0xFFE2D9C2), lineStrong = Color(0xFF1C150D),
@@ -89,7 +97,7 @@ object Palettes {
     )
 
     val inkNight = Palette(
-        id = "ink-night", title = "纸墨·夜", desc = "炭黑纸面，朱红记号照旧", dark = true, paper = true,
+        id = "ink-night", title = "纸墨·夜", desc = "炭黑纸面，朱红记号照旧", dark = true, skin = SkinKind.PAPER,
         bg = Color(0xFF15120E), card = Color(0xFF1F1B15), cardBorder = Color(0xFFEDE3CC),
         fg = Color(0xFFF2E9D4), fgSub = Color(0xFFB0A68D), dim = Color(0xFF857C69),
         line = Color(0xFF322C22), lineStrong = Color(0xFFEDE3CC),
@@ -102,7 +110,38 @@ object Palettes {
         ink = Color(0xFFEDE3CC), dot = Color(0xFF2B251C),
     )
 
-    val all = listOf(ink, inkNight, light, dark)
+    // 方块（Minecraft GUI）：石头面板 + 黑边 + 倒角，课表格子就是槽位。
+    // 颜色直接取游戏里的材质色：石头 #C6C6C6 / 槽位底 #8B8B8B / GUI 文字 #3F3F3F
+    val mc = Palette(
+        id = "mc", title = "方块", desc = "石头面板、像素滑块，草地方块在顶上", skin = SkinKind.PIXEL,
+        bg = Color(0xFFC6C6C6), card = Color(0xFFC6C6C6), cardBorder = Color(0xFF000000),
+        fg = Color(0xFF3F3F3F), fgSub = Color(0xFF5A5A5A), dim = Color(0xFF7E7E7E),
+        line = Color(0xFFB4B4B4), lineStrong = Color(0xFF555555),
+        accent = Color(0xFF3C8527), accentTint = Color(0xFF9CC27F),
+        selBg = Color(0xFFBEBEBE), todayBg = Color(0xFFE0C15A),
+        warnBg = Color(0xFFE8CF7A), warnFg = Color(0xFF4A3500),
+        okBg = Color(0xFFB9D9A6), okFg = Color(0xFF1E4A12),
+        danger = Color(0xFFA32B2B), dangerBg = Color(0xFFE3B9B7),
+        noon = Color(0xFFC08A0E), night = Color(0xFF2E4BA8),
+        ink = Color(0xFF000000), dot = Color(0xFFBBBBBB),
+    )
+
+    // 方块·夜：深板岩底（#2B2B2B），槽位更暗，边框仍是纯黑，倒角用灰白
+    val mcNight = Palette(
+        id = "mc-night", title = "方块·夜", desc = "深板岩底、火把黄字", dark = true, skin = SkinKind.PIXEL,
+        bg = Color(0xFF1B1B1B), card = Color(0xFF313131), cardBorder = Color(0xFF000000),
+        fg = Color(0xFFE6E6E6), fgSub = Color(0xFFB4B4B4), dim = Color(0xFF8A8A8A),
+        line = Color(0xFF3E3E3E), lineStrong = Color(0xFF6E6E6E),
+        accent = Color(0xFF6BC24A), accentTint = Color(0xFF2C4A22),
+        selBg = Color(0xFF3A3A3A), todayBg = Color(0xFF4A3F1C),
+        warnBg = Color(0xFF463A15), warnFg = Color(0xFFF0C46E),
+        okBg = Color(0xFF20351B), okFg = Color(0xFF9FDC84),
+        danger = Color(0xFFE0625C), dangerBg = Color(0xFF43201E),
+        noon = Color(0xFFE0B25A), night = Color(0xFF7C93E8),
+        ink = Color(0xFF000000), dot = Color(0xFF2A2A2A),
+    )
+
+    val all = listOf(ink, inkNight, mc, mcNight, light, dark)
 }
 
 /**
@@ -221,7 +260,7 @@ object CourseColors {
     /** 左侧色条的渐变两端：亮色主题加深、暗色主题提亮，做出立体感而不是一块死色块 */
     fun barColors(name: String): Pair<Color, Color> {
         val b = tone(name).bar
-        // 纸墨主题是硬边印刷感，色条不许有渐变，一块实色
+        // 纸墨/方块都是硬边，色条不许有渐变，一块实色
         if (C.palette.paper) return b to b
         return if (C.palette.dark) b to lerp(b, Color.White, 0.28f)
         else b to lerp(b, Color.Black, 0.22f)
@@ -230,6 +269,13 @@ object CourseColors {
     /** 卡片渐变两端。亮色=极浅低饱和同色相；暗色/玻璃=同色相半透明深色 */
     fun fillColors(name: String): Pair<Color, Color> {
         val t = tone(name)
+        if (C.palette.pixel) {
+            // 方块：课程就是一整块羊毛/染色方块，上边提亮下边压暗，只给 10% 的幅度，
+            // 多了会像渐变按钮，少了就是一块死色
+            val top = lerp(t.bar, Color.White, 0.16f)
+            val bottom = lerp(t.bar, Color.Black, 0.14f)
+            return top to bottom
+        }
         if (C.palette.paper) {
             // 纸墨：卡片就是一张纸，靠墨线描边和左侧色条区分课程，底色只留极淡的色相
             return if (C.palette.dark) {
@@ -255,9 +301,13 @@ object CourseColors {
     fun fill(name: String): Color = fillColors(name).let { lerp(it.first, it.second, 0.5f) }
 
     /** 卡片上的文字颜色：浅色底用深色字，深色/玻璃底用浅色字 */
-    fun ink(name: String): Color =
-        if (C.palette.paper) C.palette.fg
-        else if (C.palette.dark) Color(0xFFEDEFF7) else tone(name).ink
+    fun ink(name: String): Color = when {
+        // 方块：实色块上永远白字 + 1px 深色投影，跟游戏里的物品名一样
+        C.palette.pixel -> Color(0xFFF7F7F7)
+        C.palette.paper -> C.palette.fg
+        C.palette.dark -> Color(0xFFEDEFF7)
+        else -> tone(name).ink
+    }
 
     /** 兼容旧调用 */
     fun of(name: String): Color = fill(name)
@@ -278,15 +328,23 @@ data class Skin(
     val grain: Boolean,
     /** 拉丁标签的字距，纸墨主题靠它做出印刷感 */
     val tracking: androidx.compose.ui.unit.TextUnit,
+    /** 方块主题的倒角：白上左 / 暗下右（内凹反过来），其它皮肤不画 */
+    val bevel: Boolean = false,
 )
 
 object Skins {
     val plain = Skin(0.dp, 0.dp, 12.dp, 0.dp, 0.dp, false, androidx.compose.ui.unit.TextUnit.Unspecified)
     val paper = Skin(2.dp, 4.dp, 2.dp, 1.5.dp, 2.dp, true, 1.4.sp)
+    /** 方块：2dp 纯黑边、没有投影（靠倒角做立体）、方角、紧凑配置 */
+    val pixel = Skin(2.dp, 0.dp, 0.dp, 2.dp, 0.dp, false, 0.4.sp, bevel = true)
 }
 
 object S {
-    val skin get() = if (C.palette.paper) Skins.paper else Skins.plain
+    val skin get() = when (C.palette.skin) {
+        SkinKind.PAPER -> Skins.paper
+        SkinKind.PIXEL -> Skins.pixel
+        SkinKind.PLAIN -> Skins.plain
+    }
     val border get() = skin.border
     val shadow get() = skin.shadow
     val corner get() = skin.corner

@@ -41,9 +41,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PointMode
@@ -109,7 +111,8 @@ fun InkPanel(
         }
         Column(
             Modifier.fillMaxWidth().clip(shape).background(bg)
-                .then(if (border > 0.dp) Modifier.border(border, C.ink, shape) else Modifier),
+                .then(if (border > 0.dp) Modifier.border(border, C.ink, shape) else Modifier)
+                .pixelBevel(),
             content = content,
         )
     }
@@ -145,6 +148,7 @@ fun InkButton(
                 .clip(shape)
                 .background(bgCol)
                 .then(if (S.border > 0.dp) Modifier.border(S.border, C.ink.copy(alpha = if (enabled) 1f else 0.45f), shape) else Modifier)
+                .pixelBevel(inset = pressed && enabled)
                 .clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick)
                 .padding(vertical = 14.dp, horizontal = 18.dp),
             horizontalArrangement = Arrangement.Center,
@@ -182,6 +186,7 @@ fun InkSwitch(
         modifier.size(width = 44.dp, height = 24.dp).clip(shape)
             .background(if (checked) C.accent else C.card)
             .then(if (S.border > 0.dp) Modifier.border(S.border, C.ink, shape) else Modifier)
+            .pixelBevel(inset = true)
             .clickable { onChange(!checked) }
             .padding(3.dp),
     ) {
@@ -210,6 +215,7 @@ fun InkField(
         modifier.fillMaxWidth().then(if (minHeight > 0.dp) Modifier.heightIn(min = minHeight) else Modifier)
             .clip(shape).background(C.card)
             .then(if (S.border > 0.dp) Modifier.border(S.border, C.ink, shape) else Modifier)
+            .pixelBevel(inset = true)
             .padding(horizontal = 14.dp, vertical = 16.dp),
     ) {
         if (value.isEmpty()) {
@@ -239,7 +245,8 @@ fun InkSegmented(
     val shape = RoundedCornerShape(S.corner)
     Row(
         modifier.height(IntrinsicSize.Min).clip(shape)
-            .then(if (S.border > 0.dp) Modifier.border(S.border, C.ink, shape) else Modifier),
+            .then(if (S.border > 0.dp) Modifier.border(S.border, C.ink, shape) else Modifier)
+            .pixelBevel(),
     ) {
         options.forEachIndexed { i, s ->
             val sel = i == selected
@@ -439,4 +446,31 @@ fun AppSwitch(
 @Composable
 fun BoxScope.center(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
+}
+
+/**
+ * 方块皮肤的倒角：不靠阴影，靠四条 2dp 的亮/暗边做出「凸起」或「凹陷」。
+ * 外凸 = 白上左 / #555 下右；内凹（槽位、输入框）= 反过来。
+ * 其它皮肤直接返回原 Modifier，一笔都不画。
+ */
+fun Modifier.pixelBevel(inset: Boolean = false, w: Dp = 2.dp): Modifier {
+    if (!S.skin.bevel) return this
+    return this.drawBehind {
+        val px = w.toPx()
+        val bw = (if (S.border > 0.dp) S.border else 0.dp).toPx()
+        val l = bw
+        val t = bw
+        val r = size.width - bw
+        val b = size.height - bw
+        val w1 = r - l
+        val h1 = b - t
+        if (w1 > px * 2 && h1 > px * 2) {
+            val hi = if (inset) Color(0xFF373737) else Color.White
+            val lo = if (inset) Color.White else Color(0xFF555555)
+            drawRect(hi, topLeft = Offset(l, t), size = Size(w1, px))
+            drawRect(hi, topLeft = Offset(l, t), size = Size(px, h1))
+            drawRect(lo, topLeft = Offset(l, b - px), size = Size(w1, px))
+            drawRect(lo, topLeft = Offset(r - px, t), size = Size(px, h1))
+        }
+    }
 }

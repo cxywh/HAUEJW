@@ -23,6 +23,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -719,7 +723,22 @@ internal fun BoardScreen(
             }
 
             // ── 标题栏 ──
-            Column(Modifier.fillMaxWidth().background(C.card)) {
+            // 方块主题：世界只在标题这一条露出来（天空渐变 + 草方块切边），
+            // 内容区仍是石头面板，天天看课表才不会被满屏天空吵到。
+            Column(
+                Modifier.fillMaxWidth().background(
+                    if (C.palette.pixel) {
+                        Brush.verticalGradient(
+                            listOf(
+                                if (C.palette.dark) Color(0xFF1B2740) else Color(0xFF7FB6E8),
+                                if (C.palette.dark) Color(0xFF2A3550) else Color(0xFFA9D4F5),
+                            ),
+                        )
+                    } else {
+                        SolidColor(C.card)
+                    },
+                ),
+            ) {
                 Row(
                     Modifier.fillMaxWidth().padding(
                         start = if (C.palette.paper) 18.dp else 16.dp,
@@ -808,7 +827,13 @@ internal fun BoardScreen(
                         )
                     }
                 }
-                if (C.palette.paper) Box(Modifier.fillMaxWidth().height(2.dp).background(C.ink))
+                if (C.palette.pixel) {
+                    Box(Modifier.fillMaxWidth().height(8.dp).background(Color(0xFF5EA03C)))
+                    Box(Modifier.fillMaxWidth().height(6.dp).background(Color(0xFF7A5230)))
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(Color.Black))
+                } else if (C.palette.paper) {
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(C.ink))
+                }
             }
 
             // ── 周次栏 ──
@@ -1179,6 +1204,9 @@ internal fun Grid(
     val isTodayCol = week == todayWeek
     val nowSlot = if (isTodayCol) Slots.nowSlot(now.toLocalTime()) else null
     val paper = C.palette.paper
+    val pixel = C.palette.pixel
+    // 方块主题：格子不是白纸，是挖空的槽位（比面板暗一档）
+    val cellBg = if (pixel) lerp(C.card, Color.Black, 0.30f) else C.card
 
     Row(Modifier.fillMaxWidth().horizontalScroll(hScroll)) {
         // 左侧节次 + 时间（「中」「晚」标记画在这一列，正好落在节次之间的空档里）
@@ -1230,8 +1258,8 @@ internal fun Grid(
                     .background(
                         when {
                             week == todayWeek && d == todayDow -> C.todayBg
-                            d == selectedDay -> C.selBg
-                            else -> C.card
+                            d == selectedDay -> if (pixel) lerp(cellBg, C.accent, 0.10f) else C.selBg
+                            else -> cellBg
                         }
                     )
             ) {
@@ -1240,12 +1268,20 @@ internal fun Grid(
                 // 0.5~1dp，到第 4/8 节就和「中」「晚」标记、课程卡片边缘错开（视觉上不平齐）。
                 for (i in 1 until Slots.COUNT) {
                     val strong = i == 4 || i == 8
-                    val h = if (strong) (if (paper) 1.5.dp else 1.dp) else 0.5.dp
+                    val h = when {
+                        pixel -> if (strong) 2.dp else 1.dp
+                        paper -> if (strong) 1.5.dp else 0.5.dp
+                        else -> if (strong) 1.dp else 0.5.dp
+                    }
                     Box(
                         Modifier.offset(y = GridMetrics.slot * i - h / 2)
                             .fillMaxWidth().height(h)
                             .background(
-                                if (strong) (if (paper) C.ink.copy(alpha = 0.42f) else C.lineStrong) else C.line,
+                                when {
+                                    pixel -> if (strong) Color.Black else C.ink.copy(alpha = 0.42f)
+                                    strong -> if (paper) C.ink.copy(alpha = 0.42f) else C.lineStrong
+                                    else -> C.line
+                                },
                             )
                     )
                 }
@@ -1255,7 +1291,7 @@ internal fun Grid(
                     Box(
                         Modifier.offset(y = GridMetrics.slot * after - 1.dp)
                             .fillMaxWidth().height(if (paper) 2.5.dp else 2.dp)
-                            .background(if (paper) col else col.copy(alpha = 0.55f))
+                            .background(if (pixel) Color.Black else if (paper) col else col.copy(alpha = 0.55f))
                     )
                 }
                 // 当前时间指示线
@@ -1278,28 +1314,45 @@ internal fun Grid(
                         if (span >= 4) 6 else if (span >= 3) 5 else if (span >= 2) 4 else 2
                     } else if (span >= 4) 4 else if (span >= 2) 3 else 2
                     if (paper) {
+                        // 方块：没有投影，靠 2dp 黑边 + 上下亮暗横条做出一块实心方块的体积
+                        val sh = if (pixel) 0.dp else 2.dp
+                        val bd = if (pixel) 2.dp else 1.5.dp
+                        val cr = if (pixel) 0.dp else 1.dp
                         Box(
-                            Modifier.padding(horizontal = 2.dp).offset(y = GridMetrics.slot * start)
+                            Modifier.padding(horizontal = if (pixel) 1.dp else 2.dp).offset(y = GridMetrics.slot * start)
                                 .height(GridMetrics.slot * span - 3.dp).fillMaxWidth(),
                         ) {
-                            // 右下角硬阴影：预留 2dp 位置，不然会压到隔壁
-                            Box(Modifier.fillMaxSize().padding(end = 2.dp, bottom = 2.dp)) {
-                                Box(Modifier.matchParentSize().offset(2.dp, 2.dp).background(C.shadow))
+                            // 右下角硬阴影：预留位置，不然会压到隔壁
+                            Box(Modifier.fillMaxSize().padding(end = sh, bottom = sh)) {
+                                if (sh > 0.dp) {
+                                    Box(Modifier.matchParentSize().offset(sh, sh).background(C.shadow))
+                                }
                                 Row(
-                                    Modifier.fillMaxSize().clip(RoundedCornerShape(1.dp))
-                                        .background(fillA)
-                                        .border(1.5.dp, C.ink, RoundedCornerShape(1.dp))
+                                    Modifier.fillMaxSize().clip(RoundedCornerShape(cr))
+                                        .background(
+                                            if (pixel) Brush.verticalGradient(listOf(fillA, fillB))
+                                            else SolidColor(fillA),
+                                        )
+                                        .border(bd, C.ink, RoundedCornerShape(cr))
                                         .pointerInput(c.occKey) {
                                             detectTapGestures(onTap = { onTap(c) }, onLongPress = { onLong(c) })
                                         },
                                 ) {
-                                    Box(Modifier.width(3.dp).fillMaxHeight().background(barA))
-                                    Column(Modifier.padding(start = 4.dp, end = 2.dp, top = 3.5.dp, bottom = 3.dp)) {
+                                    if (!pixel) Box(Modifier.width(3.dp).fillMaxHeight().background(barA))
+                                    Column(
+                                        Modifier.padding(
+                                            start = if (pixel) 3.dp else 4.dp,
+                                            end = 2.dp, top = 3.5.dp, bottom = 3.dp,
+                                        ),
+                                    ) {
                                         Text(
                                             c.name,
-                                            fontSize = 9.5.sp, lineHeight = 11.sp,
-                                            letterSpacing = (-0.2).sp,
-                                            fontWeight = FontWeight.Bold, color = inkCol,
+                                            style = TextStyle(
+                                                fontSize = 9.5.sp, lineHeight = 11.sp,
+                                                letterSpacing = (-0.2).sp,
+                                                fontWeight = FontWeight.Bold, color = inkCol,
+                                                shadow = if (pixel) Shadow(Color(0xCC000000), Offset(0.6f, 0.8f), 0f) else null,
+                                            ),
                                             maxLines = maxLines,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -1307,8 +1360,12 @@ internal fun Grid(
                                             Spacer(Modifier.height(2.dp))
                                             Text(
                                                 c.room,
-                                                fontSize = 8.sp, lineHeight = 9.5.sp, fontWeight = FontWeight.Medium,
-                                                color = inkCol.copy(alpha = 0.74f),
+                                                style = TextStyle(
+                                                    fontSize = 8.sp, lineHeight = 9.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = inkCol.copy(alpha = if (pixel) 0.92f else 0.74f),
+                                                    shadow = if (pixel) Shadow(Color(0xCC000000), Offset(0.6f, 0.8f), 0f) else null,
+                                                ),
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                             )
                                         }
@@ -1385,8 +1442,8 @@ internal fun Grid(
                 }
             }
             Box(
-                Modifier.width(if (paper) 1.dp else 0.5.dp).height(gridH)
-                    .background(if (paper) C.ink.copy(alpha = 0.22f) else C.line),
+                Modifier.width(if (pixel) 1.dp else if (paper) 1.dp else 0.5.dp).height(gridH)
+                    .background(if (pixel) Color.Black else if (paper) C.ink.copy(alpha = 0.22f) else C.line),
             )
         }
     }

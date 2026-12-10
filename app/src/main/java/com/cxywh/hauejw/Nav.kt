@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -76,6 +77,7 @@ internal enum class Tab(val label: String) {
 @Composable
 internal fun BottomNav(tab: Tab, onPick: (Tab) -> Unit) {
     val paper = C.palette.paper
+    val pixel = C.palette.pixel
     Column(Modifier.fillMaxWidth().background(C.card)) {
         if (paper) Box(Modifier.fillMaxWidth().height(2.dp).background(C.ink))
         Row(
@@ -88,7 +90,29 @@ internal fun BottomNav(tab: Tab, onPick: (Tab) -> Unit) {
                     Modifier.weight(1f).clickable { onPick(t) }.padding(vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (paper) {
+                    if (pixel) {
+                        // 快捷栏：每一格是一个槽位，当前页那格镶白边（和游戏里选中物品一样）
+                        Box(
+                            Modifier.size(36.dp)
+                                .background(if (on) Color(0xFFE8E8E8) else C.card)
+                                .border(2.dp, if (on) Color.White else Color.Black)
+                                .pixelBevel(inset = !on),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                tabIcon(t),
+                                contentDescription = t.label,
+                                tint = if (on) C.accent else Color(0xFF3F3F3F),
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            t.label,
+                            style = TextStyle(fontSize = 10.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal),
+                            color = if (on) C.accent else C.fgSub,
+                        )
+                    } else if (paper) {
                         Box(
                             Modifier.size(26.dp)
                                 .then(
