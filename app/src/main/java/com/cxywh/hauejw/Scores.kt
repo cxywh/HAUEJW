@@ -319,8 +319,11 @@ fun ScoresPane(onClose: () -> Unit, page: Boolean = false) {
             Text(cumNote, fontSize = 12.sp, color = C.dim)
         }
         cum?.let { s ->
-            Spacer(Modifier.height(12.dp))
-            ScoreSummaryCard(title = "全部学期累计", sum = s)
+            // 一门成绩都没汇总到时不画这张卡：0 门的 GPA 卡只有「—」和一串 0，看不出信息
+            if (s.count > 0) {
+                Spacer(Modifier.height(12.dp))
+                ScoreSummaryCard(title = "全部学期累计", sum = s)
+            }
         }
 
         if (msg.isNotBlank()) {
@@ -329,35 +332,14 @@ fun ScoresPane(onClose: () -> Unit, page: Boolean = false) {
         }
 
         rows?.let { list ->
-            Spacer(Modifier.height(12.dp))
-            ScoreSummaryCard(title = "$year-${year + 1} 年 ${termLabel(term)}", sum = summarize(list))
+            val sum = summarize(list)
+            if (sum.count > 0) {
+                Spacer(Modifier.height(12.dp))
+                ScoreSummaryCard(title = "$year-${year + 1} 年 ${termLabel(term)}", sum = sum)
+            }
             Spacer(Modifier.height(12.dp))
             list.forEach { r ->
-                val n = r.cj.toDoubleOrNull()
-                val fail = n != null && n < 60
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(if (C.palette.paper) 1.dp else 10.dp)).background(C.card)
-                        .then(if (C.palette.paper) Modifier.border(1.5.dp, C.ink, RoundedCornerShape(1.dp)) else Modifier)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(r.kcmc.ifBlank { "（未命名课程）" }, fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium, color = C.fg, modifier = Modifier.weight(1f))
-                        Text(r.cj, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                            color = if (fail) C.danger else C.accent)
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        buildString {
-                            if (r.kcxzmc.isNotBlank()) append(r.kcxzmc)
-                            if (r.xf.isNotBlank() && r.xf != "0") { if (isNotEmpty()) append(" · "); append("${r.xf} 学分") }
-                            if (r.jd.isNotBlank() && r.jd != "0") { if (isNotEmpty()) append(" · "); append("绩点 ${r.jd}") }
-                            if (r.jsxm.isNotBlank()) { if (isNotEmpty()) append(" · "); append(r.jsxm) }
-                            if (r.kcbj.isNotBlank() && r.kcbj != "主修") { if (isNotEmpty()) append(" · "); append(r.kcbj) }
-                        },
-                        fontSize = 11.sp, color = C.dim,
-                    )
-                }
+                ScoreCard(r, paper)
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -421,6 +403,39 @@ internal fun ScoreSummaryCard(title: String, sum: ScoreSummary) {
         Text(
             "口径：绩点与学分按学校返回的数据直接加权，不是估算；学校没给绩点的课程（多为等级制）只计学分、不进 GPA。",
             fontSize = 10.sp, color = C.dim,
+        )
+    }
+}
+
+/**
+ * 单门成绩：课程名 + 分数，下面一行是学校给的课程性质 / 学分 / 绩点 / 教师。
+ * 从列表里抽出来，是为了让列表本身只剩「遍历 + 间距」，加装饰（边框、发光）时不必动循环。
+ */
+@Composable
+internal fun ScoreCard(r: ScoreRow, paper: Boolean) {
+    val n = r.cj.toDoubleOrNull()
+    val fail = n != null && n < 60
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(if (paper) 1.dp else 10.dp)).background(C.card)
+            .then(if (paper) Modifier.border(1.5.dp, C.ink, RoundedCornerShape(1.dp)) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(r.kcmc.ifBlank { "（未命名课程）" }, fontSize = 15.sp,
+                fontWeight = FontWeight.Medium, color = C.fg, modifier = Modifier.weight(1f))
+            Text(r.cj, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                color = if (fail) C.danger else C.accent)
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            buildString {
+                if (r.kcxzmc.isNotBlank()) append(r.kcxzmc)
+                if (r.xf.isNotBlank() && r.xf != "0") { if (isNotEmpty()) append(" · "); append("${r.xf} 学分") }
+                if (r.jd.isNotBlank() && r.jd != "0") { if (isNotEmpty()) append(" · "); append("绩点 ${r.jd}") }
+                if (r.jsxm.isNotBlank()) { if (isNotEmpty()) append(" · "); append(r.jsxm) }
+                if (r.kcbj.isNotBlank() && r.kcbj != "主修") { if (isNotEmpty()) append(" · "); append(r.kcbj) }
+            },
+            fontSize = 11.sp, color = C.dim,
         )
     }
 }

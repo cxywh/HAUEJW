@@ -159,9 +159,7 @@ fun ExamsPane(onClose: () -> Unit, page: Boolean = false) {
                 onSuccess = { page ->
                     rows = page.rows
                     applySpan(page.pycc)
-                    if (page.rows.isEmpty()) {
-                        msg = "$year-${year + 1} 年 ${termLabel(term)}：这段时间没有考试安排"
-                    }
+                    // 空结果由下面的内凹提示条统一说明，这里不再重复一句红字（与成绩页一致）
                 },
                 onFailure = { e ->
                     rows = null
@@ -271,49 +269,58 @@ fun ExamsPane(onClose: () -> Unit, page: Boolean = false) {
         rows?.let { list ->
             Spacer(Modifier.height(12.dp))
             list.forEach { r ->
-                Column(
-                    Modifier.fillMaxWidth()
-                        .then(
-                            if (paper) {
-                                Modifier
-                                    .border(1.5.dp, C.fg)
-                                    .background(C.card)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                            } else {
-                                Modifier.clip(RoundedCornerShape(10.dp)).background(C.card)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                            },
-                        ),
-                ) {
-                    Text(
-                        r.kcmc.ifBlank { "（未命名课程）" },
-                        fontSize = if (paper) 14.5.sp else 15.sp,
-                        fontWeight = if (paper) FontWeight.Black else FontWeight.Medium,
-                        color = C.fg,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        buildString {
-                            if (r.time.isNotBlank()) append(r.time)
-                            if (r.place.isNotBlank()) { if (isNotEmpty()) append(" · "); append(r.place) }
-                            if (r.seat.isNotBlank()) { if (isNotEmpty()) append(" · "); append("座位 ${r.seat}") }
-                        }.ifBlank { "时间 / 考场待学校公布" },
-                        fontSize = 12.5.sp, color = C.accent, fontWeight = FontWeight.Medium,
-                    )
-                    if (r.kind.isNotBlank() || r.teacher.isNotBlank()) {
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            buildString {
-                                if (r.kind.isNotBlank()) append(r.kind)
-                                if (r.teacher.isNotBlank()) { if (isNotEmpty()) append(" · "); append(r.teacher) }
-                            },
-                            fontSize = 11.sp, color = C.dim,
-                        )
-                    }
-                }
+                ExamCard(r, paper)
                 Spacer(Modifier.height(8.dp))
             }
         }
         Spacer(Modifier.height(20.dp))
+    }
+}
+
+/**
+ * 一场考试：课程名 / 时间·考场 / 考试名称·教师。
+ * 从列表里抽出来，后面加木纹底和天数角标只改这一处，列表循环不动。
+ */
+@Composable
+internal fun ExamCard(r: ExamRow, paper: Boolean) {
+    Column(
+        Modifier.fillMaxWidth()
+            .then(
+                if (paper) {
+                    Modifier
+                        .border(1.5.dp, C.fg)
+                        .background(C.card)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                } else {
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(C.card)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                },
+            ),
+    ) {
+        Text(
+            r.kcmc.ifBlank { "（未命名课程）" },
+            fontSize = if (paper) 14.5.sp else 15.sp,
+            fontWeight = if (paper) FontWeight.Black else FontWeight.Medium,
+            color = C.fg,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            buildString {
+                if (r.time.isNotBlank()) append(r.time)
+                if (r.place.isNotBlank()) { if (isNotEmpty()) append(" · "); append(r.place) }
+                if (r.seat.isNotBlank()) { if (isNotEmpty()) append(" · "); append("座位 ${r.seat}") }
+            }.ifBlank { "时间 / 考场待学校公布" },
+            fontSize = 12.5.sp, color = C.accent, fontWeight = FontWeight.Medium,
+        )
+        if (r.kind.isNotBlank() || r.teacher.isNotBlank()) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                buildString {
+                    if (r.kind.isNotBlank()) append(r.kind)
+                    if (r.teacher.isNotBlank()) { if (isNotEmpty()) append(" · "); append(r.teacher) }
+                },
+                fontSize = 11.sp, color = C.dim,
+            )
+        }
     }
 }
