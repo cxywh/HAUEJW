@@ -279,23 +279,27 @@ fun ScoresPane(onClose: () -> Unit, page: Boolean = false) {
         }
         Spacer(Modifier.height(14.dp))
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (C.palette.paper) {
-                Box(Modifier.width(118.dp)) {
-                    InkButton(if (busy) "查询中…" else "查询", enabled = !busy, loading = busy) { load() }
+        if (S.skin.console) {
+            QueryConsole("成绩", "门", rows?.size ?: 0, busy, !busy) { load() }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (C.palette.paper) {
+                    Box(Modifier.width(118.dp)) {
+                        InkButton(if (busy) "查询中…" else "查询", enabled = !busy, loading = busy) { load() }
+                    }
+                } else {
+                Box(
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(if (busy) C.dim else C.accent)
+                        .clickable(enabled = !busy) { load() }
+                        .padding(horizontal = 22.dp, vertical = 11.dp),
+                ) {
+                    Text(if (busy) "查询中…" else "查询", color = androidx.compose.ui.graphics.Color.White,
+                        fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
-            } else {
-            Box(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(if (busy) C.dim else C.accent)
-                    .clickable(enabled = !busy) { load() }
-                    .padding(horizontal = 22.dp, vertical = 11.dp),
-            ) {
-                Text(if (busy) "查询中…" else "查询", color = androidx.compose.ui.graphics.Color.White,
-                    fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                }
+                Spacer(Modifier.width(10.dp))
+                Text("共 ${rows?.size ?: 0} 门", fontSize = 12.sp, color = C.dim)
             }
-            }
-            Spacer(Modifier.width(10.dp))
-            Text("共 ${rows?.size ?: 0} 门", fontSize = 12.sp, color = C.dim)
         }
 
         // 查过一次但一条都没有：给个明确的空状态，别让人对着空白页发呆

@@ -237,25 +237,29 @@ fun ExamsPane(onClose: () -> Unit, page: Boolean = false) {
         }
         Spacer(Modifier.height(14.dp))
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (paper) {
-                InkButton(
-                    text = if (busy) "查询中…" else "查询",
-                    modifier = Modifier.width(118.dp),
-                    enabled = !busy,
-                    loading = busy,
-                ) { load() }
-            } else {
-                Box(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(if (busy) C.dim else C.accent)
-                        .clickable(enabled = !busy) { load() }
-                        .padding(horizontal = 22.dp, vertical = 11.dp),
-                ) {
-                    Text(if (busy) "查询中…" else "查询", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        if (S.skin.console) {
+            QueryConsole("考试", "场", rows?.size ?: 0, busy, !busy) { load() }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (paper) {
+                    InkButton(
+                        text = if (busy) "查询中…" else "查询",
+                        modifier = Modifier.width(118.dp),
+                        enabled = !busy,
+                        loading = busy,
+                    ) { load() }
+                } else {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(10.dp)).background(if (busy) C.dim else C.accent)
+                            .clickable(enabled = !busy) { load() }
+                            .padding(horizontal = 22.dp, vertical = 11.dp),
+                    ) {
+                        Text(if (busy) "查询中…" else "查询", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
+                Spacer(Modifier.width(10.dp))
+                Text("共 ${rows?.size ?: 0} 场", fontSize = 12.sp, color = C.dim)
             }
-            Spacer(Modifier.width(10.dp))
-            Text("共 ${rows?.size ?: 0} 场", fontSize = 12.sp, color = C.dim)
         }
 
         // 查过但一场都没有：明确写出来，同时提醒以学校系统为准

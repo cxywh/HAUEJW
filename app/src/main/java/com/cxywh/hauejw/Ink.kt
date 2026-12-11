@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -629,6 +631,142 @@ fun Modifier.pixelBevel(inset: Boolean = false, w: Dp = 2.dp): Modifier {
             drawRect(hi, topLeft = Offset(l, t), size = Size(px, h1))
             drawRect(lo, topLeft = Offset(l, b - px), size = Size(w1, px))
             drawRect(lo, topLeft = Offset(r - px, t), size = Size(px, h1))
+        }
+    }
+}
+
+
+/**
+ * 机甲操控台：把「查询」按钮收进一块控制台面板里——左边状态灯组、中间执行键、右边读数。
+ * 只有开了 console 能力位的皮肤（明日香）走这条分支，其它皮肤还是「按钮 + 共 N 门」那一行。
+ * 点面板任何地方都算按下去；查询中灯组跑马、面板里扫一条亮带、执行键里跑警示条。
+ */
+@Composable
+fun QueryConsole(
+    title: String,
+    unit: String,
+    count: Int,
+    busy: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val t = rememberInfiniteTransition(label = "console")
+    val chase by t.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
+        label = "chase",
+    )
+    val sweep by t.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1700, easing = LinearEasing), RepeatMode.Restart),
+        label = "sweep",
+    )
+
+    val shape = skinShape()
+    val pressable = enabled && !busy
+    Box(Modifier.fillMaxWidth().padding(end = S.shadow, bottom = S.shadow)) {
+        if (S.shadow > 0.dp) {
+            Box(Modifier.matchParentSize().offset(x = S.shadow, y = S.shadow).clip(shape).background(C.shadow))
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(C.card)
+                .then(if (S.border > 0.dp) Modifier.border(S.border, C.ink, shape) else Modifier)
+                .bracketFrame()
+                .clickable(enabled = pressable, onClick = onClick)
+                .drawBehind {
+                    if (!busy || !S.skin.motion) return@drawBehind
+                    val w = 90.dp.toPx()
+                    val x = sweep * (size.width + w) - w
+                    drawRect(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, C.accent.copy(alpha = 0.16f), Color.Transparent),
+                            startX = x, endX = x + w,
+                        ),
+                        topLeft = Offset(x, 0f), size = Size(w, size.height),
+                    )
+                }
+                .padding(horizontal = 11.dp, vertical = 13.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LampStack(chase, busy)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(
+                        "$title · 查询",
+                        style = TextStyle(fontSize = 9.sp, letterSpacing = 1.2.sp, color = C.dim),
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clip(CutCornerShape(topEnd = 9.dp, bottomStart = 9.dp))
+                            .background(if (busy) C.accent.copy(alpha = 0.55f) else C.accent)
+                            .border(1.dp, C.ink, CutCornerShape(topEnd = 9.dp, bottomStart = 9.dp))
+                            .clickable(enabled = pressable, onClick = onClick)
+                            .padding(horizontal = 15.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (busy) {
+                            HazardRail(Modifier.width(26.dp).height(8.dp))
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            if (busy) "同步中…" else "执行查询",
+                            style = TextStyle(
+                                fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                color = C.onAccent, letterSpacing = 0.6.sp,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        if (busy) "SYNC" else "STANDBY",
+                        style = TextStyle(
+                            fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold,
+                            color = if (busy) C.accent else C.dim,
+                        ),
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "共 $count$unit",
+                        style = TextStyle(fontSize = 11.sp, color = C.fgSub),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 操控台左边的灯组：待机时最亮一颗，查询时按行跑马 */
+@Composable
+private fun LampStack(phase: Float, busy: Boolean) {
+    val step = (phase * 6f).toInt()
+    val plate = skinShape(2.dp)
+    Column(
+        Modifier.clip(plate).background(C.bg)
+            .border(1.dp, C.ink.copy(alpha = 0.45f), plate)
+            .padding(horizontal = 5.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        repeat(3) { r ->
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(2) { c ->
+                    val i = r * 2 + c
+                    val lit = if (busy) (i + step) % 3 == 0 else i == 0
+                    Box(
+                        Modifier.size(6.dp).background(
+                            when {
+                                !lit -> C.dim.copy(alpha = 0.30f)
+                                busy -> C.accent
+                                else -> C.pass
+                            },
+                        ),
+                    )
+                }
+            }
         }
     }
 }

@@ -453,6 +453,8 @@ data class Skin(
     val motion: Boolean = false,
     /** 能力位：控制台风格的硬边图形图标（代替 material 线性图标） */
     val glyphs: Boolean = false,
+    /** 能力位：操控台（查询按钮收进一块面板，点面板或执行键都能查，查询时跑控制台动效） */
+    val console: Boolean = false,
 )
 
 object Skins {
@@ -468,7 +470,7 @@ object Skins {
     val asuka = Skin(
         1.5.dp, 3.dp, 2.dp, 1.5.dp, 1.5.dp, false, 2.2.sp,
         chamfer = 7.dp, hazard = true, scanlines = true, brackets = true, motion = true,
-        glyphs = true,
+        glyphs = true, console = true,
     )
 }
 
