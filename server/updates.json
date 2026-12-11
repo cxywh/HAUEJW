@@ -1,14 +1,29 @@
 {
   "version": 2,
-  "latest": "3.0.1",
-  "latestCode": 301,
+  "latest": "3.0.2",
+  "latestCode": 302,
   "minSupportedCode": 300,
   "items": [
+    {
+      "version": "3.0.2",
+      "code": 302,
+      "date": "2026-12-11",
+      "title": "方块与明日香主题、主题系统重构",
+      "url": "https://github.com/cxywh/HAUEJW/releases/download/v3.0.2/HAUEJW-3.0.2.apk",
+      "notes": [
+        "新增方块（Minecraft）主题：槽位课表、木纹考试卡、紫框附魔成绩、像素字与像素图标",
+        "新增明日香主题：切角装甲、警示斜纹、CRT 扫描线、取景角标、手绘图标、查询操控台",
+        "主题系统拆成配色 / 质感 / 排版三层，纸墨与经典跟 3.0.1 完全一致",
+        "成绩 90 分以上加紫框内发光，不及格行红石色；考试卡挂「还有 N 天」角标",
+        "考试空结果不再提示两次，成绩 0 门时不再画空 GPA 卡",
+        "我的页去掉「菜单顺序」入口，登录页提示需连接校园网"
+      ]
+    },
     {
       "version": "3.0.1",
       "code": 301,
       "date": "2026-12-05",
-      "title": "测试版：我的页重排、检查更新、意见反馈、公告",
+      "title": "我的页重排、检查更新、意见反馈、公告",
       "url": "https://github.com/cxywh/HAUEJW/releases/download/v3.0.1/HAUEJW-3.0.1.apk",
       "notes": [
         "我的页重排为学习、课表、生活、桌面、应用、账户六组",
