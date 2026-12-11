@@ -884,25 +884,21 @@ internal fun ThemePane(
 ) {
     val cur = C.palette
     val night = cur.dark
-    val paper = cur.paper
     PaneShell(onClose) {
         PaneTitle("外观与显示", onClose)
 
+        // 皮肤列表直接从 SkinKind 枚举来：加一套皮肤只改 Theme.kt，这里一格都不用动
         SlashHeader("个性", "PERSONALITY")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            PersonalityCard("纸墨", "MANGA", SkinKind.PAPER, night, cur.skin == SkinKind.PAPER, Modifier.weight(1f)) {
-                onPick(if (night) "ink-night" else "ink")
-            }
-            PersonalityCard("方块", "PIXEL", SkinKind.PIXEL, night, cur.skin == SkinKind.PIXEL, Modifier.weight(1f)) {
-                onPick(if (night) "mc-night" else "mc")
-            }
-            PersonalityCard("经典", "CLASSIC", SkinKind.PLAIN, night, cur.skin == SkinKind.PLAIN, Modifier.weight(1f)) {
-                onPick(if (night) "dark" else "light")
+            Themes.kinds.forEach { kind ->
+                PersonalityCard(kind, night, cur.skin == kind, Modifier.weight(1f)) {
+                    onPick(Themes.idOf(kind, night))
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "纸墨是米色纸面 + 墨线硬边；方块是石头 GUI + 倒角槽位；经典是原来的圆角卡片。三种都能切白天/夜晚。",
+            Themes.kinds.joinToString("；") { it.blurb } + "。${Themes.kinds.size} 套都能切白天/夜晚。",
             style = T.note(11.sp),
         )
 
@@ -933,15 +929,7 @@ internal fun ThemePane(
         InkSegmented(
             options = listOf("白天", "夜晚"),
             selected = if (night) 1 else 0,
-            onSelect = { i ->
-                onPick(
-                    when (cur.skin) {
-                        SkinKind.PAPER -> if (i == 1) "ink-night" else "ink"
-                        SkinKind.PIXEL -> if (i == 1) "mc-night" else "mc"
-                        SkinKind.PLAIN -> if (i == 1) "dark" else "light"
-                    },
-                )
-            },
+            onSelect = { i -> onPick(Themes.idOf(cur.skin, night = i == 1)) },
         )
         Spacer(Modifier.height(10.dp))
         InkNote("主题只影响显示，不影响课表数据；切完桌面小组件会跟着刷新。")
@@ -998,8 +986,6 @@ private fun AccentSwatch(c: Color, on: Boolean, soft: Boolean = false, onClick: 
  */
 @Composable
 private fun PersonalityCard(
-    title: String,
-    en: String,
     kind: SkinKind,
     night: Boolean,
     selected: Boolean,
@@ -1007,20 +993,15 @@ private fun PersonalityCard(
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(S.corner)
-    val paper = kind == SkinKind.PAPER
-    val pixel = kind == SkinKind.PIXEL
-    val pvBg = when {
-        paper -> if (night) Color(0xFF1F1B15) else Color(0xFFF9F5E9)
-        pixel -> if (night) Color(0xFF1B1B1B) else Color(0xFFC6C6C6)
-        else -> if (night) Color(0xFF0E1015) else Color(0xFFEFF2F7)
-    }
-    val pvInk = if (night) Color(0xFFEDE3CC) else Color(0xFF1C150D)
-    val pvAccent = when {
-        paper -> if (night) Color(0xFFE4434A) else Color(0xFFD8232E)
-        pixel -> if (night) Color(0xFF6BC24A) else Color(0xFF3C8527)
-        else -> if (night) Color(0xFF8B95FF) else Color(0xFF4F46E5)
-    }
-    val pvCard = if (night) Color(0xFF171A21) else Color(0xFFFCFDFF)
+    // 缩略图的颜色直接取那套皮肤真正的主题，不再手写十六进制：
+    // 以后加一张新配色，缩略图自动跟着变，不会和真界面脱节
+    val pv = Themes.of(kind, night)
+    val paper = pv.paper
+    val pixel = pv.pixel
+    val pvBg = pv.bg
+    val pvInk = pv.fg
+    val pvAccent = pv.accent
+    val pvCard = pv.card
 
     Column(
         modifier
@@ -1048,17 +1029,19 @@ private fun PersonalityCard(
                     Row(Modifier.fillMaxWidth().height(5.dp)) {
                         Box(Modifier.width(16.dp).fillMaxHeight().background(pvAccent))
                         Spacer(Modifier.width(3.dp))
-                        Box(Modifier.weight(1f).fillMaxHeight().background(if (night) Color(0xFFE6E6E6) else Color.White))
+                        Box(Modifier.weight(1f).fillMaxHeight().background(pv.onAccent))
                     }
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         repeat(3) { col ->
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 repeat(3) { row ->
                                     val filled = (col == 0 && row == 0) || (col == 2 && row == 1)
-                                    val slotBg = if (night) Color(0xFF3A3A3A) else Color(0xFF8B8B8B)
                                     Box(
                                         Modifier.fillMaxWidth().height(if (row == 2) 10.dp else 11.dp)
-                                            .background(if (filled) (if (col == 0) Color(0xFF2E4BA8) else Color(0xFFA32B2B)) else slotBg)
+                                            .background(
+                                                if (!filled) pv.selBg
+                                                else if (col == 0) pvAccent else pv.danger,
+                                            )
                                             .border(1.dp, Color.Black),
                                     )
                                 }
@@ -1081,7 +1064,7 @@ private fun PersonalityCard(
                                 repeat(if (col == 1) 2 else 1) { row ->
                                     Row(
                                         Modifier.fillMaxWidth().height(if (col == 1) 17.dp else 26.dp)
-                                            .background(if (night) Color(0xFF2A251C) else Color(0xFFFFFCF2))
+                                            .background(pvCard)
                                             .border(1.dp, pvInk),
                                     ) {
                                         Box(
@@ -1119,8 +1102,8 @@ private fun PersonalityCard(
             }
         }
         Spacer(Modifier.height(7.dp))
-        Text(title, style = T.head(14.sp))
-        Text(en, style = T.label(8.5.sp, C.fgSub), maxLines = 1)
+        Text(kind.title, style = T.head(14.sp), maxLines = 1)
+        Text(kind.en, style = T.label(8.5.sp, C.fgSub), maxLines = 1)
     }
 }
 

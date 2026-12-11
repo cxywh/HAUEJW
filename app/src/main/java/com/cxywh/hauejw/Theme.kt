@@ -43,14 +43,58 @@ data class Palette(
     /** 纸纹点阵的颜色，纸墨主题下才有 */
     val dot: Color = Color.Transparent,
 ) {
-    /** 「有框」皮肤：墨线描边、直角、硬阴影那一套（纸墨和方块都算） */
-    val paper: Boolean get() = skin != SkinKind.PLAIN
+    /**
+     * 「有框」皮肤：墨线描边、直角、硬阴影那一套。
+     *
+     * 这两个布尔是**能力位**，不是皮肤身份：读的是 [SkinKind.geometry] 里的
+     * `framed` / `blocky`，所以以后新加一套「有框但不是方块」的皮肤（比如蓝图、
+     * 手绘），界面里这些 `if (paper)` 会自动走硬边路线，不用改一屏一屏的代码。
+     */
+    val paper: Boolean get() = skin.geometry.framed
 
     /** 方块皮肤：额外的倒角、槽位、实色方块 */
-    val pixel: Boolean get() = skin == SkinKind.PIXEL
+    val pixel: Boolean get() = skin.geometry.blocky
+
+    /**
+     * 主色上的字。按主色亮度选白字或墨字，而不是只看深浅主题——
+     * 强调色是可以换的，换成赭黄底再配白字就糊了。
+     * 放在 Palette 上而不是 C 上，是因为外观面板的缩略图要按「预览那张主题」算，
+     * 不能按当前正在用的那张算。
+     */
+    val onAccent: Color
+        get() {
+            val a = accent
+            val lum = 0.2126f * a.red + 0.7152f * a.green + 0.0722f * a.blue
+            val darkInk = Color(0xFF14110C)
+            return when {
+                dark -> if (lum > 0.5f) darkInk else Color.White
+                lum > 0.62f -> darkInk
+                else -> Color.White
+            }
+        }
 }
 
-enum class SkinKind { PLAIN, PAPER, PIXEL }
+/**
+ * 一套皮肤的**身份**：名字、预览用的文案、白天/夜晚两张主题的 id、几何参数、排版。
+ *
+ * 加一套新皮肤 = 在这里加一个枚举项 + 两张 [Palette] + 在 Ink.kt 里实现它的画法；
+ * 加一张新的**配色**（皮肤不变）= 只加一条 [Palette]，把 id 填进对应枚举项的
+ * `dayId` / `nightId` 即可，界面代码一行都不用动。
+ */
+enum class SkinKind(
+    val title: String,
+    /** 外观面板上的英文小标 */
+    val en: String,
+    val blurb: String,
+    val dayId: String,
+    val nightId: String,
+    val geometry: Skin,
+    val typo: TypeScale,
+) {
+    PAPER("纸墨", "MANGA", "米色纸面、墨线描边，像印在纸上", "ink", "ink-night", Skins.paper, TypeScales.paper),
+    PIXEL("方块", "PIXEL", "石头 GUI、倒角槽位、像素字", "mc", "mc-night", Skins.pixel, TypeScales.pixel),
+    PLAIN("经典", "CLASSIC", "原来的圆角卡片，最中性", "light", "dark", Skins.plain, TypeScales.plain),
+}
 
 object Palettes {
 
@@ -145,6 +189,31 @@ object Palettes {
 }
 
 /**
+ * 主题目录。界面只从这里取主题 id，别再散着写 "ink" / "mc-night" 这种字符串——
+ * 以前外观面板里就是三张卡各自 `if (night)` 拼 id，加第四套皮肤得改 UI 代码。
+ */
+object Themes {
+    /** 每套皮肤的白天主题 */
+    fun day(kind: SkinKind): Palette = C.byId(kind.dayId)
+
+    /** 每套皮肤的夜晚主题 */
+    fun night(kind: SkinKind): Palette = C.byId(kind.nightId)
+
+    fun of(kind: SkinKind, night: Boolean): Palette = if (night) night(kind) else day(kind)
+
+    /** 外观面板切白天/夜晚时用：只换 id，不动几何 */
+    fun idOf(kind: SkinKind, night: Boolean): String = if (night) kind.nightId else kind.dayId
+
+    val kinds: List<SkinKind> get() = SkinKind.entries
+
+    /** id 是否注册过。存档里留着旧主题名时用它挡一下 */
+    fun exists(id: String): Boolean = Palettes.all.any { it.id == id }
+
+    /** 所有已注册的主题，按皮肤分组、组内白天在前 */
+    val all: List<Palette> get() = kinds.flatMap { listOf(day(it), night(it)) }
+}
+
+/**
  * 全局当前配色。getter 读的是 Compose 的 MutableState，
  * 所以界面里任何 `C.xxx` 都会在换主题时自动重组，不用到处传参。
  */
@@ -202,20 +271,9 @@ object C {
         get() = if (state.dark) Color(0xFF07060A) else state.ink
 
     /**
-     * 主色上的字。按主色亮度选白字或墨字，而不是只看深浅主题——
-     * 强调色是可以换的，换成赭黄底再配白字就糊了。
+     * 主色上的字。逻辑在 [Palette.onAccent] 里，这里只是转一下当前主题的。
      */
-    val onAccent: Color
-        get() {
-            val a = state.accent
-            val lum = 0.2126f * a.red + 0.7152f * a.green + 0.0722f * a.blue
-            val darkInk = Color(0xFF14110C)
-            return when {
-                state.dark -> if (lum > 0.5f) darkInk else Color.White
-                lum > 0.62f -> darkInk
-                else -> Color.White
-            }
-        }
+    val onAccent: Color get() = state.onAccent
 
     /**
      * 页面底色。玻璃主题下要透明——否则整页的不透明底色会把背景光斑盖掉
@@ -316,6 +374,8 @@ object CourseColors {
 /**
  * 形状参数。颜色换皮肤只影响颜色，这套管描边多粗、阴影偏多远、角多尖。
  * 纸墨 = 2dp 墨线 + 4dp 纯黑硬阴影 + 2dp 直角；经典 = 什么都不画（原有圆角卡片那套）。
+ *
+ * 这套参数现在挂在 [SkinKind] 上（每个皮肤一份），不再是三个写死的常量。
  */
 data class Skin(
     val border: Dp,
@@ -327,24 +387,95 @@ data class Skin(
     /** 页面要不要铺纸纹点阵 */
     val grain: Boolean,
     /** 拉丁标签的字距，纸墨主题靠它做出印刷感 */
-    val tracking: androidx.compose.ui.unit.TextUnit,
+    val tracking: TextUnit,
     /** 方块主题的倒角：白上左 / 暗下右（内凹反过来），其它皮肤不画 */
     val bevel: Boolean = false,
+    /**
+     * 能力位：有框硬边（墨线描边 + 直角 + 硬投影）。
+     * 界面里所有 `if (paper)` 都问的是这一位，而不是「你是不是纸墨」。
+     */
+    val framed: Boolean = true,
+    /** 能力位：方块（倒角槽位、实色块、像素图标） */
+    val blocky: Boolean = false,
 )
 
 object Skins {
-    val plain = Skin(0.dp, 0.dp, 12.dp, 0.dp, 0.dp, false, androidx.compose.ui.unit.TextUnit.Unspecified)
+    val plain = Skin(0.dp, 0.dp, 12.dp, 0.dp, 0.dp, false, TextUnit.Unspecified, framed = false)
     val paper = Skin(2.dp, 4.dp, 2.dp, 1.5.dp, 2.dp, true, 1.4.sp)
     /** 方块：2dp 纯黑边、没有投影（靠倒角做立体）、方角、紧凑配置 */
-    val pixel = Skin(2.dp, 0.dp, 0.dp, 2.dp, 0.dp, false, 0.4.sp, bevel = true)
+    val pixel = Skin(2.dp, 0.dp, 0.dp, 2.dp, 0.dp, false, 0.4.sp, bevel = true, blocky = true)
+}
+
+/**
+ * 字体家族集中在这里，[TypeScale] 直接引用。
+ * 中文两套都是系统自带的，只有方块皮肤额外带了 Zpix / Press Start 2P。
+ */
+object Fonts {
+    /** 拉丁部分专用的窄体（Oswald，SIL OFL）。中文没有字形，会落到系统黑体 */
+    val latin = FontFamily(
+        Font(R.font.oswald_semibold, FontWeight.SemiBold),
+        Font(R.font.oswald_bold, FontWeight.Bold),
+    )
+
+    /** 方块皮肤的中文：Zpix（12px 网格的像素字）。授权说明见 NOTICE.md：个人/教育免费，商用要买 */
+    val zpix = FontFamily(Font(R.font.zpix))
+
+    /** 方块皮肤的数字：Press Start 2P（SIL OFL）。只有拉丁字形，中文会逐字回落到系统字 */
+    val digits = FontFamily(Font(R.font.press_start_2p))
+}
+
+/**
+ * 一套排版。以前 T 里是 `if (pixel)` 硬分叉，加第三套字体就得再改一遍；
+ * 现在每个皮肤带一份 [TypeScale]，T 只负责把它翻译成 TextStyle。
+ *
+ * 想给某张皮肤换字：改它枚举项里的 TypeScale；想给某一**张主题**单独换字：
+ * 在 [Themes] 里加个覆盖表，不用碰界面。
+ */
+data class TypeScale(
+    /** 正文/标题的中文字族；null = 系统黑体 */
+    val cjk: FontFamily? = null,
+    val titleWeight: FontWeight? = FontWeight.Black,
+    val titleTracking: TextUnit = (-0.6).sp,
+    val headWeight: FontWeight? = FontWeight.Black,
+    val headTracking: TextUnit = (-0.3).sp,
+    /** 大写拉丁标签（SlashMark 旁边那种印刷体小字） */
+    val label: FontFamily? = null,
+    val labelWeight: FontWeight? = FontWeight.SemiBold,
+    val labelTracking: TextUnit = 1.6.sp,
+    /** 小号数字/拉丁 */
+    val num: FontFamily? = null,
+    val numWeight: FontWeight? = FontWeight.SemiBold,
+    /** 超过 [numBigFrom] 的数字换这个字族（像素点阵字很宽，小号会顶破窄列） */
+    val numBig: FontFamily? = null,
+    val numBigFrom: TextUnit = 15.sp,
+    /** 数字的行高倍率；null = 不设 */
+    val numLeading: Float? = null,
+    /** 小字说明的行高倍率 */
+    val noteLeading: Float = 1.45f,
+)
+
+object TypeScales {
+    /** 经典：系统黑体 + Oswald 数字 */
+    val plain = TypeScale(label = Fonts.latin, num = Fonts.latin)
+
+    /** 纸墨：跟经典同一套字，靠字距和描边区分 */
+    val paper = TypeScale(label = Fonts.latin, num = Fonts.latin)
+
+    /** 方块：全 Zpix，大号数字换 Press Start 2P，像素字不能加假粗体、也没有负字距的余地 */
+    val pixel = TypeScale(
+        cjk = Fonts.zpix,
+        titleWeight = null, titleTracking = 0.sp,
+        headWeight = null, headTracking = 0.sp,
+        label = Fonts.zpix, labelWeight = null, labelTracking = 0.5.sp,
+        num = Fonts.zpix, numWeight = null, numBig = Fonts.digits, numBigFrom = 15.sp,
+        numLeading = 1.1f,
+    )
 }
 
 object S {
-    val skin get() = when (C.palette.skin) {
-        SkinKind.PAPER -> Skins.paper
-        SkinKind.PIXEL -> Skins.pixel
-        SkinKind.PLAIN -> Skins.plain
-    }
+    val kind get() = C.palette.skin
+    val skin get() = kind.geometry
+    val typo get() = kind.typo
     val border get() = skin.border
     val shadow get() = skin.shadow
     val corner get() = skin.corner
@@ -359,62 +490,54 @@ object S {
  * 从这里开始新的界面只许用这几个函数取样式。
  */
 object T {
-    /** 拉丁部分专用的窄体（Oswald，SIL OFL）。中文没有字形，会落到系统黑体 */
-    val latin = FontFamily(
-        Font(R.font.oswald_semibold, FontWeight.SemiBold),
-        Font(R.font.oswald_bold, FontWeight.Bold),
+    /** 拉丁部分专用的窄体（Oswald，SIL OFL） */
+    val latin get() = Fonts.latin
+
+    /** 方块皮肤的中文像素字（Zpix） */
+    val zpix get() = Fonts.zpix
+
+    /** 方块皮肤的数字点阵字（Press Start 2P） */
+    val digits get() = Fonts.digits
+
+    private val ts get() = S.typo
+
+    /** 大标题 */
+    fun title(size: TextUnit = 26.sp, color: Color = C.fg) = TextStyle(
+        fontSize = size, fontFamily = ts.cjk, fontWeight = ts.titleWeight,
+        letterSpacing = ts.titleTracking, color = color,
     )
 
-    /** 方块皮肤的中文：Zpix（12px 网格的像素字）。授权说明见 NOTICE.md：个人/教育免费，商用要买 */
-    val zpix = FontFamily(Font(R.font.zpix))
+    /** 小节标题 */
+    fun head(size: TextUnit = 17.sp, color: Color = C.fg) = TextStyle(
+        fontSize = size, fontFamily = ts.cjk, fontWeight = ts.headWeight,
+        letterSpacing = ts.headTracking, color = color,
+    )
 
-    /** 方块皮肤的数字：Press Start 2P（SIL OFL）。只有拉丁字形，中文会逐字回落到系统字 */
-    val digits = FontFamily(Font(R.font.press_start_2p))
-
-    /** 方块皮肤下的字型开关：像素字只有一个字重，合成粗体会糊，也没有负字距的余地 */
-    private val pixel get() = C.palette.pixel
-
-    /** 大标题：中文走系统黑体，靠字重和负字距压紧；方块主题换像素字，去掉假粗体和负字距 */
-    fun title(size: TextUnit = 26.sp, color: Color = C.fg) = if (pixel) {
-        TextStyle(fontSize = size, fontFamily = zpix, color = color)
-    } else {
-        TextStyle(fontSize = size, fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp, color = color)
-    }
-
-    fun head(size: TextUnit = 17.sp, color: Color = C.fg) = if (pixel) {
-        TextStyle(fontSize = size, fontFamily = zpix, color = color)
-    } else {
-        TextStyle(fontSize = size, fontWeight = FontWeight.Black, letterSpacing = (-0.3).sp, color = color)
-    }
-
+    /** 正文 */
     fun body(size: TextUnit = 13.sp, color: Color = C.fg) =
-        TextStyle(fontSize = size, fontFamily = if (pixel) zpix else null, color = color)
+        TextStyle(fontSize = size, fontFamily = ts.cjk, color = color)
 
     /** 小字说明 */
     fun note(size: TextUnit = 11.sp) = TextStyle(
-        fontSize = size, fontFamily = if (pixel) zpix else null, color = C.dim, lineHeight = size * 1.45f,
+        fontSize = size, fontFamily = ts.cjk, color = C.dim, lineHeight = size * ts.noteLeading,
     )
 
     /** 印刷标签：全大写拉丁 + 大字距，纸墨主题的灵魂之一；方块主题换成像素字（它也有大写拉丁） */
-    fun label(size: TextUnit = 9.5.sp, color: Color = C.dim) = if (pixel) {
-        TextStyle(fontSize = size, fontFamily = zpix, letterSpacing = 0.5.sp, color = color)
-    } else {
-        TextStyle(
-            fontSize = size, fontFamily = latin, fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.6.sp, color = color,
-        )
-    }
+    fun label(size: TextUnit = 9.5.sp, color: Color = C.dim) = TextStyle(
+        fontSize = size, fontFamily = ts.label, fontWeight = ts.labelWeight,
+        letterSpacing = ts.labelTracking, color = color,
+    )
 
-    /** 纯数字/拉丁，窄体；方块主题换成 8×8 点阵的数字 */
-    fun num(size: TextUnit = 13.sp, color: Color = C.fg) = if (pixel) {
-        // Press Start 2P 的一个字占满 1em：课表节次列只有二十来 dp，13sp 的「10」会被挤成两行，
-        // 7.5sp 的「08:30」会被顶出窄列。所以 15sp 以下退回 Zpix 的半角数字，大号数字才用点阵字。
-        TextStyle(
-            fontSize = size, fontFamily = if (size >= 15.sp) digits else zpix,
-            lineHeight = size * 1.1f, color = color,
+    /** 纯数字/拉丁。方块皮肤的大号数字换 8×8 点阵字，小号仍用 Zpix 的半角数字 */
+    fun num(size: TextUnit = 13.sp, color: Color = C.fg): TextStyle {
+        val big = ts.numBig != null && size >= ts.numBigFrom
+        return TextStyle(
+            fontSize = size,
+            fontFamily = if (big) ts.numBig else ts.num,
+            fontWeight = if (big) null else ts.numWeight,
+            lineHeight = ts.numLeading?.let { size * it } ?: TextUnit.Unspecified,
+            color = color,
         )
-    } else {
-        TextStyle(fontSize = size, fontFamily = latin, fontWeight = FontWeight.SemiBold, color = color)
     }
 }
 
