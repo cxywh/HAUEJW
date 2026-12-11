@@ -368,6 +368,9 @@ internal fun LoginScreen(
             )
             Spacer(Modifier.height(18.dp))
 
+            InkNote("请在连接校园网的情况下登录！", color = C.fg)
+            Spacer(Modifier.height(12.dp))
+
             InkPanel(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -533,7 +536,6 @@ internal sealed interface Pane {
     data object AllCourses : Pane
     data object Changes : Pane
     data object Theme : Pane
-    data object Menus : Pane
     data object Echo : Pane
     data object EchoEditor : Pane
     data object Widget : Pane
@@ -1056,7 +1058,6 @@ internal fun BoardScreen(
             )
             is Pane.Remind -> RemindPane(prefs, tt) { pane = null }
             is Pane.AllCourses -> AllCoursesPane(tt) { pane = null }
-            is Pane.Menus -> MenusPane(prefs.menus) { pane = null }
             is Pane.Classrooms -> ClassroomPane(prefs, tt.term) { pane = null }
             is Pane.About -> AboutPane(prefs, onFeedback = { pane = Pane.Feedback }) { pane = null }
             is Pane.Feedback -> FeedbackPane { pane = null }

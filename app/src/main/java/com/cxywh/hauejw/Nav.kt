@@ -322,7 +322,6 @@ internal fun MePage(
             MeGroup("应用") {
                 MeRow(MeIcon(Icons.Outlined.Settings, PixelIcons.Gear, Glyph.Gear), "外观与显示", "纸墨 / 经典、强调色、白天夜晚") { onOpen(Pane.Theme) }
                 MeRow(MeIcon(Icons.Outlined.Notifications, PixelIcons.Bell, Glyph.Bell), "课前提醒", "提前多久、怎么提醒") { onOpen(Pane.Remind) }
-                MeRow(MeIcon(Icons.Outlined.Menu, PixelIcons.Menu, Glyph.Menu), "菜单顺序", "底部按钮的排列") { onOpen(Pane.Menus) }
                 MeRow(MeIcon(Icons.Outlined.Info, PixelIcons.Info, Glyph.Info), "关于", "版本、更新记录、公告与反馈") { onOpen(Pane.About) }
             }
             MeGroup("账户") {

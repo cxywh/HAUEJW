@@ -857,29 +857,6 @@ internal fun AllCoursesPane(tt: Timetable, onClose: () -> Unit) {
 }
 
 @Composable
-internal fun MenusPane(menus: Map<String, String>, onClose: () -> Unit) {
-    PaneShell(onClose) {
-        PaneTitle("学校菜单入口（${menus.size} 项）", onClose)
-        if (menus.isEmpty()) {
-            Text(
-                "还没抓到。登录成功后 App 会自动解析首页菜单并存下来；\n抓不到时「常用页面直达」用通用入口，可能对不上学校版本。",
-                fontSize = 12.sp, color = C.dim,
-            )
-        } else {
-            Text("这些是登录时从学校首页菜单里抓到的真实入口，直达页就用它们。", fontSize = 11.5.sp, color = C.dim)
-            Spacer(Modifier.height(8.dp))
-            menus.entries.sortedBy { it.key }.forEach { (name, path) ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                    Text(name, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.fg)
-                    Text(path, fontSize = 10.5.sp, color = C.dim)
-                }
-                Box(Modifier.fillMaxWidth().height(0.5.dp).background(C.line))
-            }
-        }
-    }
-}
-
-@Composable
 internal fun ThemePane(
     prefs: Prefs,
     onPick: (String) -> Unit,
