@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +21,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -37,8 +39,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import android.Manifest
@@ -1017,7 +1021,9 @@ private fun PersonalityCard(
             Modifier.fillMaxWidth().height(58.dp)
                 .then(
                 if (pixel) Modifier.border(2.dp, Color.Black, RoundedCornerShape(0.dp))
-                else if (paper) Modifier.border(1.5.dp, pvInk, RoundedCornerShape(1.dp))
+                else if (paper && pv.skin.geometry.chamfer > 0.dp) {
+                    Modifier.border(1.5.dp, pvInk, CutCornerShape(bottomStart = 6.dp, topEnd = 6.dp))
+                } else if (paper) Modifier.border(1.5.dp, pvInk, RoundedCornerShape(1.dp))
                 else Modifier,
             )
                 .background(pvBg)
@@ -1053,9 +1059,9 @@ private fun PersonalityCard(
                 // 纸墨：画成一张缩小的课表 —— 顶部朱红色块 + 三列带墨框的课格
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().height(4.dp)) {
-                        Box(Modifier.width(14.dp).fillMaxHeight().background(pvAccent))
+                        Box(Modifier.width(14.dp).fillMaxHeight().background(pv.accent))
                         Spacer(Modifier.width(3.dp))
-                        Box(Modifier.weight(1f).fillMaxHeight().background(pvInk))
+                        Box(Modifier.weight(1f).fillMaxHeight().background(pv.fg))
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1755,3 +1761,5 @@ internal fun FeePane(prefs: Prefs, onClose: () -> Unit) {
         }
     }
 }
+
+

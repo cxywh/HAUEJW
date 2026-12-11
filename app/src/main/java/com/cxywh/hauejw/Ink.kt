@@ -249,7 +249,8 @@ fun InkPanel(
     Box(modifier.padding(end = shadow, bottom = shadow)) {
         if (shadow > 0.dp) {
             Box(
-                Modifier.matchParentSize().offset(x = shadow, y = shadow).background(C.shadow),
+                Modifier.matchParentSize().offset(x = shadow, y = shadow)
+                    .clip(shape).background(C.shadow),
             )
         }
         Column(
@@ -287,7 +288,7 @@ fun InkButton(
     val shCol = if (enabled) C.shadow else C.shadow.copy(alpha = 0.30f)
     Box(modifier.padding(end = S.shadow, bottom = S.shadow)) {
         if (sh > 0.dp) {
-            Box(Modifier.matchParentSize().offset(x = sh, y = sh).background(shCol))
+            Box(Modifier.matchParentSize().offset(x = sh, y = sh).clip(shape).background(shCol))
         }
         Row(
             Modifier.fillMaxWidth().offset(x = sink, y = sink)
@@ -538,7 +539,7 @@ fun AppButton(
     val shape = skinShape()
     val shCol = if (enabled) C.shadow else C.shadow.copy(alpha = 0.30f)
     Box(modifier.padding(end = S.shadow, bottom = S.shadow)) {
-        Box(Modifier.matchParentSize().offset(x = S.shadow, y = S.shadow).background(shCol))
+        Box(Modifier.matchParentSize().offset(x = S.shadow, y = S.shadow).clip(shape).background(shCol))
         Row(
             Modifier.fillMaxWidth().clip(shape)
                 .background(if (enabled) C.accent else C.card)
