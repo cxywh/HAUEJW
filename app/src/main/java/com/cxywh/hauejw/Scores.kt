@@ -345,8 +345,8 @@ fun ScoresPane(onClose: () -> Unit, page: Boolean = false) {
                 ScoreSummaryCard(title = "$year-${year + 1} 年 ${termLabel(term)}", sum = sum)
             }
             Spacer(Modifier.height(12.dp))
-            list.forEach { r ->
-                ScoreCard(r, paper)
+            list.forEachIndexed { i, r ->
+                ScoreCard(r, paper, Modifier.appear(i))
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -426,15 +426,15 @@ internal fun ScoreSummaryCard(title: String, sum: ScoreSummary) {
  * 纸墨与经典主题只保留原来的卡片，一个像素都不加。
  */
 @Composable
-internal fun ScoreCard(r: ScoreRow, paper: Boolean) {
+internal fun ScoreCard(r: ScoreRow, paper: Boolean, modifier: Modifier = Modifier) {
     val pixel = C.palette.pixel
     val n = r.cj.toDoubleOrNull()
     val fail = n != null && n < 60
     val enchanted = pixel && n != null && n >= 90
-    val shape = RoundedCornerShape(if (paper) 1.dp else 10.dp)
+    val shape = if (paper) skinShape(1.dp) else RoundedCornerShape(10.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(C.card)
-            .then(if (paper) Modifier.border(1.5.dp, C.ink, RoundedCornerShape(1.dp)) else Modifier)
+        modifier.fillMaxWidth().clip(shape).background(C.card)
+            .then(if (paper) Modifier.border(1.5.dp, C.ink, shape) else Modifier)
             .then(if (enchanted) Modifier.enchantGlow(10.dp) else Modifier)
             .then(if (pixel && fail) Modifier.border(2.dp, REDSTONE, shape) else Modifier)
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -443,7 +443,7 @@ internal fun ScoreCard(r: ScoreRow, paper: Boolean) {
             Text(r.kcmc.ifBlank { "（未命名课程）" }, fontSize = 15.sp,
                 fontWeight = FontWeight.Medium, color = C.fg, modifier = Modifier.weight(1f))
             Text(r.cj, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                color = if (fail) C.danger else C.accent)
+                color = if (fail) C.danger else C.pass)
         }
         Spacer(Modifier.height(3.dp))
         Text(

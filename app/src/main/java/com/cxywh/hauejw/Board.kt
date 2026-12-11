@@ -442,7 +442,7 @@ internal fun LoginScreen(
                 savedAccounts.forEach { acc ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                            .border(S.border, C.ink, RoundedCornerShape(S.corner))
+                            .border(S.border, C.ink, skinShape())
                             .background(C.card)
                             .clickable {
                                 val saved = SecretStore.load(ctx, acc)
@@ -495,7 +495,7 @@ internal fun LoginScreen(
                 Spacer(Modifier.height(14.dp))
                 Row(
                     Modifier.fillMaxWidth()
-                        .border(S.border, C.ink, RoundedCornerShape(S.corner))
+                        .border(S.border, C.ink, skinShape())
                         .background(C.card)
                         .clickable { onUseImported(imported) }
                         .padding(horizontal = 14.dp, vertical = 11.dp),
@@ -811,7 +811,7 @@ internal fun BoardScreen(
                         // 底部栏换成导航栏之后，更新课表挪到标题栏里，省得每次都要去「我的」页点
                         Row(
                             Modifier.background(if (C.palette.pixel) C.card else Color.Transparent)
-                                .border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
+                                .border(1.5.dp, C.ink, skinShape())
                                 .pixelBevel()
                                 .clickable(enabled = !refreshing) { onRefresh() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -824,7 +824,7 @@ internal fun BoardScreen(
                         Spacer(Modifier.width(7.dp))
                         Row(
                             Modifier.background(if (C.palette.pixel) C.card else Color.Transparent)
-                                .border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
+                                .border(1.5.dp, C.ink, skinShape())
                                 .pixelBevel()
                                 .clickable { pane = Pane.Accounts }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -867,6 +867,9 @@ internal fun BoardScreen(
                         }
                         drawRect(Color.Black, topLeft = Offset(0f, size.height - 2.dp.toPx()), size = Size(size.width, 2.dp.toPx()))
                     }
+                } else if (S.skin.hazard) {
+                    // 明日香：黑黄警示斜纹导轨，慢慢往右爬
+                    HazardRail(Modifier.height(13.dp))
                 } else if (C.palette.paper) {
                     Box(Modifier.fillMaxWidth().height(2.dp).background(C.ink))
                 }
@@ -927,7 +930,7 @@ internal fun BoardScreen(
                         Spacer(Modifier.width(8.dp))
                         if (C.palette.paper) {
                             Row(
-                                Modifier.border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
+                                Modifier.border(1.5.dp, C.ink, skinShape())
                                     .clickable { week = todayWeek; prefs.lastWeek = todayWeek }
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                             ) { Text("回本周", style = T.body(10.5.sp, C.fg)) }

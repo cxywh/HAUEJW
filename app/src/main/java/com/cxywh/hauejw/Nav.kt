@@ -136,6 +136,26 @@ internal fun BottomNav(tab: Tab, week: Int = 1, onPick: (Tab) -> Unit) {
                             style = TextStyle(fontSize = 10.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal),
                             color = if (on) C.accent else C.fgSub,
                         )
+                    } else if (S.skin.glyphs) {
+                        // 明日香：当前页是一块红色装甲板，图标反白
+                        Box(
+                            Modifier.size(28.dp)
+                                .then(if (on) Modifier.background(C.accent, skinShape(0.dp)) else Modifier),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            GlyphIcon(
+                                tabGlyph(t),
+                                tint = if (on) C.onAccent else C.fgSub,
+                                accent = if (on) C.onAccent else C.accent,
+                                size = 18.dp,
+                            )
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            t.label,
+                            style = TextStyle(fontSize = 10.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal),
+                            color = if (on) C.accent else C.dim,
+                        )
                     } else if (paper) {
                         Box(
                             Modifier.size(26.dp)
@@ -184,6 +204,14 @@ private fun tabIcon(t: Tab): ImageVector = when (t) {
     Tab.Scores -> Icons.Outlined.Star
     Tab.Exams -> Icons.Outlined.Create
     Tab.Me -> Icons.Outlined.Person
+}
+
+/** 明日香：控制台模板字图标 */
+private fun tabGlyph(t: Tab): Glyph = when (t) {
+    Tab.Board -> Glyph.Home
+    Tab.Scores -> Glyph.Chart
+    Tab.Exams -> Glyph.Doc
+    Tab.Me -> Glyph.Person
 }
 
 /** 方块皮肤用 12×12 手绘图标，纸墨/经典仍然用 material 线性图标 */
@@ -242,7 +270,7 @@ internal fun MePage(
                                 .then(
                                 when {
                                     C.palette.pixel -> Modifier.background(C.accent).pixelBevel().border(2.dp, Color.Black)
-                                    paper -> Modifier.background(C.accent, RoundedCornerShape(S.corner))
+                                    paper -> Modifier.background(C.accent, skinShape())
                                     else -> Modifier.clip(RoundedCornerShape(14.dp)).background(C.accent)
                                 },
                             ),
@@ -277,29 +305,29 @@ internal fun MePage(
             }
 
             MeGroup("学习") {
-                MeRow(MeIcon(Icons.Outlined.Search, PixelIcons.Search), "空闲教室", "按周次、星期、节次查空教室") { onOpen(Pane.Classrooms) }
-                MeRow(MeIcon(Icons.Outlined.Edit, PixelIcons.Pencil), "本地修改", "改课名、去掉某次课") { onOpen(Pane.Changes) }
+                MeRow(MeIcon(Icons.Outlined.Search, PixelIcons.Search, Glyph.Search), "空闲教室", "按周次、星期、节次查空教室") { onOpen(Pane.Classrooms) }
+                MeRow(MeIcon(Icons.Outlined.Edit, PixelIcons.Pencil, Glyph.Edit), "本地修改", "改课名、去掉某次课") { onOpen(Pane.Changes) }
             }
             MeGroup("课表") {
-                MeRow(MeIcon(Icons.Outlined.Refresh, PixelIcons.Refresh), "更新课表", "从教务系统重新拉一次") { onRefresh() }
-                MeRow(MeIcon(Icons.Outlined.Share, PixelIcons.Share), "导入 / 导出", "JSON、CSV、ICS，或导出图片") { onOpen(Pane.Import) }
+                MeRow(MeIcon(Icons.Outlined.Refresh, PixelIcons.Refresh, Glyph.Refresh), "更新课表", "从教务系统重新拉一次") { onRefresh() }
+                MeRow(MeIcon(Icons.Outlined.Share, PixelIcons.Share, Glyph.Share), "导入 / 导出", "JSON、CSV、ICS，或导出图片") { onOpen(Pane.Import) }
             }
             MeGroup("生活") {
-                MeRow(MeIcon(Icons.Outlined.ShoppingCart, PixelIcons.Bolt), "电费查询", "宿舍剩余电量、定时查询与预警") { onOpen(Pane.Fee) }
+                MeRow(MeIcon(Icons.Outlined.ShoppingCart, PixelIcons.Bolt, Glyph.Bolt), "电费查询", "宿舍剩余电量、定时查询与预警") { onOpen(Pane.Fee) }
             }
             MeGroup("桌面") {
-                MeRow(MeIcon(Icons.Outlined.Home, PixelIcons.Widget), "桌面小组件", "开关、形态、添加到桌面") { onOpen(Pane.Widget) }
-                MeRow(MeIcon(Icons.Outlined.Email, PixelIcons.Mail), "回声洞", "底部那句话、编辑内容") { onOpen(Pane.Echo) }
+                MeRow(MeIcon(Icons.Outlined.Home, PixelIcons.Widget, Glyph.Widget), "桌面小组件", "开关、形态、添加到桌面") { onOpen(Pane.Widget) }
+                MeRow(MeIcon(Icons.Outlined.Email, PixelIcons.Mail, Glyph.Mail), "回声洞", "底部那句话、编辑内容") { onOpen(Pane.Echo) }
             }
             MeGroup("应用") {
-                MeRow(MeIcon(Icons.Outlined.Settings, PixelIcons.Gear), "外观与显示", "纸墨 / 经典、强调色、白天夜晚") { onOpen(Pane.Theme) }
-                MeRow(MeIcon(Icons.Outlined.Notifications, PixelIcons.Bell), "课前提醒", "提前多久、怎么提醒") { onOpen(Pane.Remind) }
-                MeRow(MeIcon(Icons.Outlined.Menu, PixelIcons.Menu), "菜单顺序", "底部按钮的排列") { onOpen(Pane.Menus) }
-                MeRow(MeIcon(Icons.Outlined.Info, PixelIcons.Info), "关于", "版本、更新记录、公告与反馈") { onOpen(Pane.About) }
+                MeRow(MeIcon(Icons.Outlined.Settings, PixelIcons.Gear, Glyph.Gear), "外观与显示", "纸墨 / 经典、强调色、白天夜晚") { onOpen(Pane.Theme) }
+                MeRow(MeIcon(Icons.Outlined.Notifications, PixelIcons.Bell, Glyph.Bell), "课前提醒", "提前多久、怎么提醒") { onOpen(Pane.Remind) }
+                MeRow(MeIcon(Icons.Outlined.Menu, PixelIcons.Menu, Glyph.Menu), "菜单顺序", "底部按钮的排列") { onOpen(Pane.Menus) }
+                MeRow(MeIcon(Icons.Outlined.Info, PixelIcons.Info, Glyph.Info), "关于", "版本、更新记录、公告与反馈") { onOpen(Pane.About) }
             }
             MeGroup("账户") {
-                MeRow(MeIcon(Icons.Outlined.Person, PixelIcons.Person), "切换账号", "多个账号各存各的") { onOpen(Pane.Accounts) }
-                MeRow(MeIcon(Icons.Outlined.ExitToApp, PixelIcons.Exit), "退出登录", "清掉本机的课表缓存", danger = true) { onLogout() }
+                MeRow(MeIcon(Icons.Outlined.Person, PixelIcons.Person, Glyph.Person), "切换账号", "多个账号各存各的") { onOpen(Pane.Accounts) }
+                MeRow(MeIcon(Icons.Outlined.ExitToApp, PixelIcons.Exit, Glyph.Exit), "退出登录", "清掉本机的课表缓存", danger = true) { onLogout() }
             }
 
             Spacer(Modifier.height(10.dp))
@@ -333,8 +361,11 @@ private fun MeGroup(title: String, rows: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-/** 同一行的两种图标：纸墨/经典用 material 线性图标，方块皮肤用 12×12 像素图标 */
-private class MeIcon(val material: ImageVector, val pixel: ImageVector)
+/**
+ * 同一行的三种图标：纸墨/经典用 material 线性图标，方块皮肤用 12×12 像素图标，
+ * 明日香用控制台模板字图标。
+ */
+private class MeIcon(val material: ImageVector, val pixel: ImageVector, val glyph: Glyph)
 
 @Composable
 private fun MeRow(
@@ -355,7 +386,9 @@ private fun MeRow(
             Box(
                 Modifier.size(34.dp)
                     .then(
-                        if (paper) {
+                        if (S.skin.glyphs && paper) {
+                            Modifier.border(1.5.dp, tint.copy(alpha = if (danger) 0.6f else 1f), skinShape(0.dp))
+                        } else if (paper) {
                             Modifier.border(1.5.dp, tint.copy(alpha = if (danger) 0.6f else 1f), RoundedCornerShape(1.dp))
                         } else {
                             Modifier.clip(RoundedCornerShape(9.dp)).background(if (danger) C.dangerBg else C.accentTint)
@@ -363,11 +396,20 @@ private fun MeRow(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    if (pixel) icon.pixel else icon.material, contentDescription = null,
-                    tint = if (paper) tint else if (danger) C.danger else C.accent,
-                    modifier = Modifier.size(if (pixel) 24.dp else 18.dp),
-                )
+                if (S.skin.glyphs) {
+                    GlyphIcon(
+                        icon.glyph,
+                        tint = tint,
+                        accent = if (danger) tint else C.accent,
+                        size = 21.dp,
+                    )
+                } else {
+                    Icon(
+                        if (pixel) icon.pixel else icon.material, contentDescription = null,
+                        tint = if (paper) tint else if (danger) C.danger else C.accent,
+                        modifier = Modifier.size(if (pixel) 24.dp else 18.dp),
+                    )
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

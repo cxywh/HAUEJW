@@ -58,7 +58,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun NoticeBell(unread: Boolean, onClick: () -> Unit) {
     val paper = C.palette.paper
-    val shape = RoundedCornerShape(S.corner)
+    val shape = skinShape()
     Box(
         Modifier.size(34.dp)
             .then(

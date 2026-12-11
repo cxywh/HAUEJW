@@ -110,7 +110,7 @@ internal fun PaneTitle(text: String, onClose: () -> Unit) {
                 Text(text, style = T.head(17.5.sp))
                 Spacer(Modifier.weight(1f))
                 Row(
-                    Modifier.border(1.5.dp, C.ink, RoundedCornerShape(S.corner))
+                    Modifier.border(1.5.dp, C.ink, skinShape())
                         .clickable { onClose() }
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {
@@ -918,7 +918,7 @@ internal fun ThemePane(
             Text(
                 "默认",
                 style = T.body(11.sp, if (prefs.accent.isBlank()) C.accent else C.dim),
-                modifier = Modifier.border(1.5.dp, C.ink.copy(alpha = 0.4f), RoundedCornerShape(S.corner))
+                modifier = Modifier.border(1.5.dp, C.ink.copy(alpha = 0.4f), skinShape())
                     .clickable { onAccent("") }
                     .padding(horizontal = 9.dp, vertical = 6.dp),
             )
@@ -952,7 +952,7 @@ private val ACCENTS = listOf(
 @Composable
 private fun AccentSwatch(c: Color, on: Boolean, soft: Boolean = false, onClick: () -> Unit) {
     val lum = 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
-    val shape = RoundedCornerShape(S.corner)
+    val shape = skinShape()
     Box(
         Modifier.size(34.dp)
             // 描边故意走 ink，而不是按颜色调透明度：最后一个色块本身就是近黑的墨色，
@@ -992,7 +992,7 @@ private fun PersonalityCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(S.corner)
+    val shape = skinShape()
     // 缩略图的颜色直接取那套皮肤真正的主题，不再手写十六进制：
     // 以后加一张新配色，缩略图自动跟着变，不会和真界面脱节
     val pv = Themes.of(kind, night)

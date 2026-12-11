@@ -59,6 +59,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.delay
 
 /**
  * 纸墨皮肤的原语。只有这几个东西知道"描边多粗、阴影偏多远"。
@@ -68,6 +82,10 @@ import androidx.compose.ui.unit.sp
 /** 铺满父容器的纸纹点阵。用 drawPoints 一次画完，比几千个 drawCircle 便宜 */
 @Composable
 fun PaperBackdrop(modifier: Modifier = Modifier) {
+    if (S.skin.scanlines) {
+        ScanBackdrop(modifier)
+        return
+    }
     if (!C.palette.paper) return
     Box(
         modifier.fillMaxSize().drawWithCache {
@@ -90,6 +108,131 @@ fun PaperBackdrop(modifier: Modifier = Modifier) {
 }
 
 /**
+ * 驾驶舱背景：CRT 扫描线 + 一条慢慢往下回扫的亮带。
+ * 扫描线是静态的（进 drawWithCache，只画一次），只有亮带每帧动——不烧电。
+ */
+@Composable
+private fun ScanBackdrop(modifier: Modifier = Modifier) {
+    Box(
+        modifier.fillMaxSize().drawWithCache {
+            val step = 4.dp.toPx()
+            val c = C.dot
+            onDrawBehind {
+                var y = 0f
+                while (y < size.height) {
+                    drawRect(c, Offset(0f, y), Size(size.width, 1f))
+                    y += step
+                }
+            }
+        },
+    )
+    if (!S.skin.motion) return
+    val pos by rememberInfiniteTransition(label = "scan").animateFloat(
+        initialValue = -0.3f,
+        targetValue = 1.3f,
+        animationSpec = infiniteRepeatable(tween(6600, easing = LinearEasing), RepeatMode.Restart),
+        label = "sweep",
+    )
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            val h = size.height * 0.20f
+            val top = pos * (size.height + h) - h
+            drawRect(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, C.accent.copy(alpha = 0.05f), Color.Transparent),
+                    startY = top, endY = top + h,
+                ),
+                topLeft = Offset(0f, top), size = Size(size.width, h),
+            )
+            // 亮带下缘一根细线，像 CRT 的回扫前沿
+            drawRect(C.accent.copy(alpha = 0.12f), Offset(0f, top + h * 0.55f), Size(size.width, 1f))
+        },
+    )
+}
+
+/**
+ * 警示斜纹导轨：黑底 + 琥珀 45° 条 + 上下红边，慢慢往右爬（12s 一圈，眼睛不累）。
+ * 没开 hazard 的皮肤不会调到这里。
+ */
+@Composable
+fun HazardRail(modifier: Modifier = Modifier, animating: Boolean = S.skin.motion) {
+    val scroll = if (animating) {
+        rememberInfiniteTransition(label = "hazard").animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
+            label = "shift",
+        ).value
+    } else {
+        0f
+    }
+    Canvas(modifier.fillMaxWidth()) {
+        val h = size.height
+        if (h <= 0f) return@Canvas
+        val stripe = h * 0.55f
+        val period = stripe * 2f
+        val skew = h * 0.62f
+        drawRect(Color(0xFF100E0D), size = Size(size.width, h))
+        val amber = C.palette.noon
+        var x = -period + scroll * period - skew
+        while (x < size.width + skew) {
+            drawPath(
+                Path().apply {
+                    moveTo(x, h); lineTo(x + stripe, h)
+                    lineTo(x + stripe + skew, 0f); lineTo(x + skew, 0f)
+                    close()
+                },
+                amber,
+            )
+            x += period
+        }
+        val edge = 1.2.dp.toPx()
+        drawRect(C.accent, Offset(0f, 0f), Size(size.width, edge))
+        drawRect(C.accent, Offset(0f, h - edge), Size(size.width, edge))
+    }
+}
+
+/**
+ * 卡片四角瞄准角标：只画没被切掉的那两个角（左上、右下），
+ * 切角 + 角标一起才是"装甲板 + 取景框"。
+ */
+fun Modifier.bracketFrame(inset: Dp = 2.dp, len: Dp = 10.dp, thick: Dp = 2.dp): Modifier {
+    if (!S.skin.brackets) return this
+    val col = C.accent
+    return drawBehind {
+        val i = inset.toPx()
+        val l = len.toPx()
+        val t = thick.toPx()
+        val w = size.width
+        val h = size.height
+        // 左上
+        drawRect(col, Offset(i, i), Size(l, t))
+        drawRect(col, Offset(i, i), Size(t, l))
+        // 右下
+        drawRect(col, Offset(w - i - l, h - i - t), Size(l, t))
+        drawRect(col, Offset(w - i - t, h - i - l), Size(t, l))
+    }
+}
+
+/** 结果卡进场：淡入 + 微微上浮，只有开了 motion 的皮肤才动 */
+@Composable
+fun Modifier.appear(index: Int = 0): Modifier {
+    if (!S.skin.motion) return this
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(18L * index)
+        shown = true
+    }
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(220), label = "appearA")
+    val lift by animateFloatAsState(if (shown) 0f else 10f, tween(260), label = "appearY")
+    val px = with(LocalDensity.current) { lift.dp.toPx() }
+    return graphicsLayer {
+        this.alpha = alpha
+        translationY = px
+    }
+}
+
+
+/**
  * 纸卡：一块底色 + 墨线描边 + 右下角硬阴影（纯色、不模糊）。
  * 阴影画在预留出来的 padding 区里，所以外层必须留 [shadow] 的边距，否则会被屏幕切掉。
  */
@@ -102,7 +245,7 @@ fun InkPanel(
     corner: Dp = S.corner,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = remember(corner) { RoundedCornerShape(corner) }
+    val shape = skinShape(corner)
     Box(modifier.padding(end = shadow, bottom = shadow)) {
         if (shadow > 0.dp) {
             Box(
@@ -112,7 +255,8 @@ fun InkPanel(
         Column(
             Modifier.fillMaxWidth().clip(shape).background(bg)
                 .then(if (border > 0.dp) Modifier.border(border, C.ink, shape) else Modifier)
-                .pixelBevel(),
+                .pixelBevel()
+                .bracketFrame(),
             content = content,
         )
     }
@@ -134,10 +278,12 @@ fun InkButton(
     val pressed by src.collectIsPressedAsState()
     val sh = if (pressed && enabled) S.shadow * 0.4f else S.shadow
     val sink = S.shadow - sh
-    val shape = RoundedCornerShape(S.corner)
+    val shape = skinShape()
     // 不可用时不能只是把主色调暗——深色按钮看着像能按。改成纸面 + 灰字 + 淡阴影
-    val bgCol = if (enabled) C.accent else C.card
-    val fgCol = if (enabled) C.onAccent else C.dim
+    // 但「正在查」不算不可用：红底留着，靠里面的警示条/转圈说明状态
+    val live = enabled || loading
+    val bgCol = if (live) C.accent else C.card
+    val fgCol = if (live) C.onAccent else C.dim
     val shCol = if (enabled) C.shadow else C.shadow.copy(alpha = 0.30f)
     Box(modifier.padding(end = S.shadow, bottom = S.shadow)) {
         if (sh > 0.dp) {
@@ -147,7 +293,7 @@ fun InkButton(
             Modifier.fillMaxWidth().offset(x = sink, y = sink)
                 .clip(shape)
                 .background(bgCol)
-                .then(if (S.border > 0.dp) Modifier.border(S.border, C.ink.copy(alpha = if (enabled) 1f else 0.45f), shape) else Modifier)
+                .then(if (S.border > 0.dp) Modifier.border(S.border, C.ink.copy(alpha = if (live) 1f else 0.45f), shape) else Modifier)
                 .pixelBevel(inset = pressed && enabled)
                 .clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick)
                 .padding(vertical = 14.dp, horizontal = 18.dp),
@@ -155,11 +301,15 @@ fun InkButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (loading) {
-                CircularProgressIndicator(
-                    color = C.onAccent, strokeWidth = 2.dp,
-                    modifier = Modifier.size(15.dp),
-                )
-                Spacer(Modifier.width(10.dp))
+                if (S.skin.hazard) {
+                    HazardRail(Modifier.width(30.dp).height(10.dp))
+                } else {
+                    CircularProgressIndicator(
+                        color = C.onAccent, strokeWidth = 2.dp,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
             }
             Text(
                 text,
@@ -181,7 +331,7 @@ fun InkSwitch(
     onChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(S.corner)
+    val shape = skinShape()
     Box(
         modifier.size(width = 44.dp, height = 24.dp).clip(shape)
             .background(if (checked) C.accent else C.card)
@@ -210,7 +360,7 @@ fun InkField(
     singleLine: Boolean = true,
     minHeight: Dp = 0.dp,
 ) {
-    val shape = RoundedCornerShape(S.corner)
+    val shape = skinShape()
     Box(
         modifier.fillMaxWidth().then(if (minHeight > 0.dp) Modifier.heightIn(min = minHeight) else Modifier)
             .clip(shape).background(C.card)
@@ -242,7 +392,7 @@ fun InkSegmented(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(S.corner)
+    val shape = skinShape()
     Row(
         modifier.height(IntrinsicSize.Min).clip(shape)
             .then(if (S.border > 0.dp) Modifier.border(S.border, C.ink, shape) else Modifier)
@@ -309,6 +459,10 @@ fun SlashHeader(zh: String, en: String, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f).height(1.dp).background(C.ink.copy(alpha = 0.30f)))
+    }
+    if (S.skin.hazard) {
+        HazardRail(Modifier.height(4.dp), animating = false)
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -381,7 +535,7 @@ fun AppButton(
         )
         return
     }
-    val shape = RoundedCornerShape(S.corner)
+    val shape = skinShape()
     val shCol = if (enabled) C.shadow else C.shadow.copy(alpha = 0.30f)
     Box(modifier.padding(end = S.shadow, bottom = S.shadow)) {
         Box(Modifier.matchParentSize().offset(x = S.shadow, y = S.shadow).background(shCol))
@@ -421,7 +575,7 @@ fun AppTextButton(
         return
     }
     Row(
-        modifier.clip(RoundedCornerShape(S.corner))
+        modifier.clip(skinShape())
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalArrangement = Arrangement.Center,

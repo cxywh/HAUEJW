@@ -3,7 +3,10 @@ package com.cxywh.hauejw
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -42,6 +45,11 @@ data class Palette(
     val ink: Color = fg,
     /** 纸纹点阵的颜色，纸墨主题下才有 */
     val dot: Color = Color.Transparent,
+    /**
+     * 「及格/通过」这类语义色。默认跟主色走（分数原来就是刷主色），
+     * 但主色本身是红的时候（明日香）得单独给一个，否则和「红色 = 不及格」打架。
+     */
+    val pass: Color = accent,
 ) {
     /**
      * 「有框」皮肤：墨线描边、直角、硬阴影那一套。
@@ -94,6 +102,7 @@ enum class SkinKind(
     PAPER("纸墨", "MANGA", "米色纸面、墨线描边，像印在纸上", "ink", "ink-night", Skins.paper, TypeScales.paper),
     PIXEL("方块", "PIXEL", "石头 GUI、倒角槽位、像素字", "mc", "mc-night", Skins.pixel, TypeScales.pixel),
     PLAIN("经典", "CLASSIC", "原来的圆角卡片，最中性", "light", "dark", Skins.plain, TypeScales.plain),
+    ASUKA("明日香", "ASUKA", "二号机红、驾驶舱黑，读数像 NERV 终端", "asuka", "asuka-night", Skins.asuka, TypeScales.asuka),
 }
 
 object Palettes {
@@ -185,7 +194,38 @@ object Palettes {
         ink = Color(0xFF000000), dot = Color(0xFF2A2A2A),
     )
 
-    val all = listOf(ink, inkNight, mc, mcNight, light, dark)
+    // 明日香 / EVA-02。取色：二号机机体红 #D6102F、插入栓琥珀 #F0A030、
+    // NERV 黑 #0A090B。白天是"机库灯下的白"，夜里把描边直接换成红框——
+    // 红框就是这张主题最一眼认得出的地方。
+    val asuka = Palette(
+        id = "asuka", title = "明日香", desc = "二号机红、机库白，像驾驶舱界面", skin = SkinKind.ASUKA,
+        bg = Color(0xFFF2EEEE), card = Color(0xFFFFFDFD), cardBorder = Color(0xFF1B1113),
+        fg = Color(0xFF1B1113), fgSub = Color(0xFF5F4B4D), dim = Color(0xFF9B8683),
+        line = Color(0xFFE7DFE0), lineStrong = Color(0xFF1B1113),
+        accent = Color(0xFFD6102F), accentTint = Color(0xFFF9DDE0),
+        selBg = Color(0xFFFDF0F0), todayBg = Color(0xFFF9DFC0),
+        warnBg = Color(0xFFFBE9BE), warnFg = Color(0xFF7A4A06),
+        okBg = Color(0xFFD9EBDE), okFg = Color(0xFF1F5B3B),
+        danger = Color(0xFFC1121F), dangerBg = Color(0xFFF8D9D9),
+        noon = Color(0xFFDE7A12), night = Color(0xFF8E1B33),
+        ink = Color(0xFF1B1113), dot = Color(0xFFE5DEDF), pass = Color(0xFF12734A),
+    )
+
+    val asukaNight = Palette(
+        id = "asuka-night", title = "明日香·夜", desc = "驾驶舱黑底，红框读数", dark = true, skin = SkinKind.ASUKA,
+        bg = Color(0xFF0A090B), card = Color(0xFF171316), cardBorder = Color(0xFFFF3B4E),
+        fg = Color(0xFFF2E8E4), fgSub = Color(0xFFC0ADA8), dim = Color(0xFF8B7A76),
+        line = Color(0xFF2C2228), lineStrong = Color(0xFFFF3B4E),
+        accent = Color(0xFFFF3B4E), accentTint = Color(0xFF3B1219),
+        selBg = Color(0xFF241A1F), todayBg = Color(0xFF3C2A12),
+        warnBg = Color(0xFF3E2C10), warnFg = Color(0xFFF5C46A),
+        okBg = Color(0xFF17301F), okFg = Color(0xFF74DB9C),
+        danger = Color(0xFFFF7A46), dangerBg = Color(0xFF3D1A12),
+        noon = Color(0xFFF0A030), night = Color(0xFFFF4A5C),
+        ink = Color(0xFFFF3B4E), dot = Color(0xFF2A1A20), pass = Color(0xFF4FE08C),
+    )
+
+    val all = listOf(ink, inkNight, mc, mcNight, light, dark, asuka, asukaNight)
 }
 
 /**
@@ -249,6 +289,7 @@ object C {
     val lineStrong get() = state.lineStrong
     val ink get() = state.ink
     val dot get() = state.dot
+    val pass get() = state.pass
     val accent get() = state.accent
     val accentTint get() = state.accentTint
     val primary get() = state.accent
@@ -397,6 +438,21 @@ data class Skin(
     val framed: Boolean = true,
     /** 能力位：方块（倒角槽位、实色块、像素图标） */
     val blocky: Boolean = false,
+    /**
+     * 切角尺寸。> 0 时所有方角改成「右上 + 左下各切一刀」的装甲板造型，
+     * 这是明日香皮肤最认得出的几何，别的皮肤留 0 就还是原来的直角/圆角。
+     */
+    val chamfer: Dp = 0.dp,
+    /** 能力位：警示斜纹导轨（页头下面那条黑黄 45° 条，会慢慢爬） */
+    val hazard: Boolean = false,
+    /** 能力位：背景铺 CRT 扫描线 + 一条缓慢下移的亮带，代替纸纹点阵 */
+    val scanlines: Boolean = false,
+    /** 能力位：卡片四角画瞄准角标（HUD 取景框） */
+    val brackets: Boolean = false,
+    /** 能力位：界面动效（斜纹爬动、扫描带、结果淡入、查询扫光） */
+    val motion: Boolean = false,
+    /** 能力位：控制台风格的硬边图形图标（代替 material 线性图标） */
+    val glyphs: Boolean = false,
 )
 
 object Skins {
@@ -404,7 +460,28 @@ object Skins {
     val paper = Skin(2.dp, 4.dp, 2.dp, 1.5.dp, 2.dp, true, 1.4.sp)
     /** 方块：2dp 纯黑边、没有投影（靠倒角做立体）、方角、紧凑配置 */
     val pixel = Skin(2.dp, 0.dp, 0.dp, 2.dp, 0.dp, false, 0.4.sp, bevel = true, blocky = true)
+
+    /**
+     * 明日香：纸墨的硬边硬阴影 + 装甲板切角 + 警示斜纹 + 扫描线 + 取景角标 + 动效。
+     * 几何和纸墨同源，多出来的全是「这台机体自己的细节」。
+     */
+    val asuka = Skin(
+        1.5.dp, 3.dp, 2.dp, 1.5.dp, 1.5.dp, false, 2.2.sp,
+        chamfer = 7.dp, hazard = true, scanlines = true, brackets = true, motion = true,
+        glyphs = true,
+    )
 }
+
+/**
+ * 界面所有「一块面」的形状都从这里取。
+ * 明日香：右上 + 左下切角（EVA 的装甲板）；其它皮肤：照旧 [corner] 圆角/直角。
+ */
+fun skinShape(corner: Dp = S.corner): Shape =
+    if (S.skin.chamfer > 0.dp) {
+        CutCornerShape(topEnd = S.skin.chamfer, bottomStart = S.skin.chamfer)
+    } else {
+        RoundedCornerShape(corner)
+    }
 
 /**
  * 字体家族集中在这里，[TypeScale] 直接引用。
@@ -460,6 +537,9 @@ object TypeScales {
 
     /** 纸墨：跟经典同一套字，靠字距和描边区分 */
     val paper = TypeScale(label = Fonts.latin, num = Fonts.latin)
+
+    /** 明日香：跟纸墨同一套字，拉丁标签字距再拉开一点，像终端里的读数 */
+    val asuka = TypeScale(label = Fonts.latin, num = Fonts.latin, labelTracking = 2.2.sp, titleTracking = (-0.8).sp)
 
     /** 方块：全 Zpix，大号数字换 Press Start 2P，像素字不能加假粗体、也没有负字距的余地 */
     val pixel = TypeScale(

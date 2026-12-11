@@ -271,8 +271,8 @@ fun ExamsPane(onClose: () -> Unit, page: Boolean = false) {
 
         rows?.let { list ->
             Spacer(Modifier.height(12.dp))
-            list.forEach { r ->
-                ExamCard(r, paper)
+            list.forEachIndexed { i, r ->
+                ExamCard(r, paper, Modifier.appear(i))
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -287,7 +287,7 @@ fun ExamsPane(onClose: () -> Unit, page: Boolean = false) {
  * 纸墨与经典主题仍是原来的卡片，一行都没变。
  */
 @Composable
-internal fun ExamCard(r: ExamRow, paper: Boolean) {
+internal fun ExamCard(r: ExamRow, paper: Boolean, modifier: Modifier = Modifier) {
     val pixel = C.palette.pixel
     val days = remember(r.time) { examDaysLeft(r.time) }
     val titleCol = if (pixel) Color(0xFFF5E9D0) else C.fg
@@ -295,12 +295,15 @@ internal fun ExamCard(r: ExamRow, paper: Boolean) {
     val metaCol = if (pixel) Color(0xFFCBB894) else C.dim
 
     Box(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
             .then(
                 when {
                     // 告示牌：木纹铺满整块，边框与倒角压在上面
                     pixel -> Modifier.woodPlanks().border(2.dp, Color.Black).pixelBevel()
-                    paper -> Modifier.border(1.5.dp, C.fg).background(C.card)
+                    paper -> Modifier.clip(skinShape(1.dp))
+                        .background(C.card)
+                        .border(1.5.dp, C.ink, skinShape(1.dp))
+                        .bracketFrame(inset = 1.dp, len = 9.dp, thick = 2.dp)
                     else -> Modifier.clip(RoundedCornerShape(10.dp)).background(C.card)
                 },
             ),
