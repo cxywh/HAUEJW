@@ -19,6 +19,11 @@ dev/
 __pycache__/
 *.pyc
 
+# 文档与测试不入库（README 除外）
+docs/
+app/src/test/
+app/src/androidTest/
+
 # 系统文件
 .DS_Store
 Thumbs.db
